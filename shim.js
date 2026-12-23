@@ -20,7 +20,15 @@
     if (last !== user.id) wipeLocal();
     try { localStorage.setItem('vuelto.user', user.id); } catch (e) {}
     me = user; const o = document.getElementById('loginGate'); if (o) o.remove();
-    gotUser(user); accountBar();
+    gotUser(user); accountBar(); trackUse();
+  }
+  // Cuenta qué secciones se usan (solo el nombre de la sección, nunca datos de gastos).
+  function trackUse() {
+    const send = k => { fetch('/api/event', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ k }) }).catch(() => {}); };
+    const view = () => { const v = location.hash.slice(1); return ['gastos', 'ahorro', 'utiles', 'asesor'].includes(v) ? v : 'inicio'; };
+    let last = Date.now(), cur = view(); send('entrada'); send(cur);
+    window.addEventListener('hashchange', () => { const v = view(); if (v !== cur) { cur = v; send(v); } });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) last = Date.now(); else if (Date.now() - last > 1800e3) { last = Date.now(); send('entrada'); send(cur); } });
   }
   function accountBar() {
     const put = () => {
@@ -30,7 +38,8 @@
       const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Cerrar sesión';
       b.style.cssText = 'background:none;border:0;padding:0;font:inherit;color:var(--accent);text-decoration:underline;cursor:pointer';
       b.onclick = async () => { try { await api('POST', '/api/logout', {}); } catch (e) {} wipeLocal(); location.reload(); };
-      d.append(b); s.after(d);
+      const n = document.createElement('div'); n.textContent = 'Quien administra la app ve cuándo la usás, qué secciones abrís y cuántos gastos anotás. En su panel no aparecen tus montos ni en qué gastás.'; n.style.cssText = 'margin-top:6px;font-size:12.5px';
+      d.append(b, n); s.after(d);
     };
     document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', put) : put();
   }
@@ -48,7 +57,7 @@
       const $ = id => document.getElementById(id); let mode = 'login';
       const paint = () => {
         const reg = mode === 'register';
-        $('lgSub').textContent = reg ? 'Creá tu cuenta. Quien te invitó puede ver tu usuario y cuándo entraste, para ayudarte si te olvidás de algo. Tus gastos y tu contraseña no aparecen ahí.' : 'Entrá para ver tus gastos.';
+        $('lgSub').textContent = reg ? 'Creá tu cuenta. Quien administra la app ve tu usuario, cuándo entrás, qué secciones usás y cuántos gastos anotás. En su panel no aparecen tus montos, en qué gastás ni tu contraseña.' : 'Entrá para ver tus gastos.';
         $('lgGo').textContent = reg ? 'Crear cuenta' : 'Entrar';
         $('lgSw').textContent = reg ? 'Ya tengo cuenta' : 'No tengo cuenta: crear una';
         $('lgPass').autocomplete = reg ? 'new-password' : 'current-password';

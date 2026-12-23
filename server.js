@@ -14,6 +14,7 @@ const ADMIN_KEY = (process.env.ADMIN_KEY || '').trim();
 const AI_MODEL = process.env.AI_MODEL || 'claude-opus-5-6';
 const AI_DAILY_LIMIT = +process.env.AI_DAILY_LIMIT || 20;
 const SESSION_DAYS = 60;
+const TODAY = "(now() at time zone 'America/Argentina/Buenos_Aires')::date"; // los días se cuentan en hora argentina
 
 const dbUrl = process.env.DATABASE_URL;
 if (!dbUrl) {
@@ -34,6 +35,7 @@ async function migrate() {
     create table if not exists docs (user_id int not null references users(id) on delete cascade, key text not null, data jsonb not null, updated_at timestamptz not null default now(), primary key (user_id, key));
     create table if not exists ai_usage (user_id int not null references users(id) on delete cascade, day date not null, n int not null default 0, primary key (user_id, day));
     create table if not exists resets (token_hash text primary key, user_id int not null references users(id) on delete cascade, expires_at timestamptz not null);
+    create table if not exists usage (user_id int not null references users(id) on delete cascade, day date not null, kind text not null, n int not null default 0, primary key (user_id, day, kind));
     alter table users add column if not exists last_seen timestamptz;
     update users u set last_seen = (select max(s.expires_at) - interval '${SESSION_DAYS} days' from sessions s where s.user_id = u.id) where u.last_seen is null;
   `);
@@ -192,9 +194,18 @@ app.post('/api/admin/login', wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 app.post('/api/admin/logout', (req, res) => { adminCookie(res, '', 0); res.json({ ok: true }); });
-app.get('/api/admin/users', admin(async (req, res) => {
-  const r = await pool.query('select id, username, created_at, last_seen from users order by created_at');
-  res.json({ users: r.rows });
+// Métricas: cantidades y días. No devuelve montos, categorías ni descripciones de gastos.
+app.get('/api/admin/stats', admin(async (req, res) => {
+  const items = "(select d.user_id, count(*)::int n from docs d, jsonb_object_keys(case when jsonb_typeof(d.data->'items') = 'object' then d.data->'items' else '{}'::jsonb end) k where d.key like 'm%' group by d.user_id)";
+  const has = (f, t) => "count(*) filter (where jsonb_typeof(data->'" + f + "') = '" + t + "'" + (t === 'array' ? " and jsonb_array_length(case when jsonb_typeof(data->'" + f + "') = 'array' then data->'" + f + "' else '[]'::jsonb end) > 0" : '') + ')::int';
+  const [a, days, secs, feats, people] = await Promise.all([
+    pool.query('select (select count(*)::int from users) total, (select count(*)::int from users where created_at > now() - interval \'7 days\') nuevos, (select count(distinct user_id)::int from usage where day = ' + TODAY + ') hoy, (select count(distinct user_id)::int from usage where day > ' + TODAY + ' - 7) semana, (select count(*)::int from (select user_id from usage where day > ' + TODAY + ' - 30 group by user_id having count(distinct day) > 1) x) vuelven, (select coalesce(sum(n), 0)::int from ' + items + ' i) gastos, (select coalesce(sum(n), 0)::int from ai_usage where day > ' + TODAY + ' - 30) ia, (select to_char(min(day), \'YYYY-MM-DD\') from usage) desde'),
+    pool.query("select to_char(g, 'YYYY-MM-DD') as day, (select count(distinct user_id)::int from usage u where u.day = g::date) n from generate_series(" + TODAY + ' - 29, ' + TODAY + ", interval '1 day') g order by g"),
+    pool.query("select kind, sum(n)::int n, count(distinct user_id)::int people from usage where kind <> 'entrada' and day > " + TODAY + ' - 30 group by kind'),
+    pool.query('select ' + has('income', 'number') + ' ingresos, ' + has('saveGoal', 'number') + ' ahorro, ' + has('goals', 'array') + ' metas, ' + has('cats', 'array') + ' categorias, ' + has('avatar', 'string') + " foto from docs where key = 'settings'"),
+    pool.query('select u.id, u.username, u.created_at, u.last_seen, coalesce((select count(distinct day)::int from usage where user_id = u.id and day > ' + TODAY + ' - 30), 0) dias, coalesce(i.n, 0) gastos, coalesce((select sum(n)::int from ai_usage where user_id = u.id and day > ' + TODAY + ' - 30), 0) ia from users u left join ' + items + ' i on i.user_id = u.id order by u.last_seen desc nulls last'),
+  ]);
+  res.json({ totals: a.rows[0], days: days.rows, sections: secs.rows, features: feats.rows[0], users: people.rows });
 }));
 app.post('/api/admin/reset', admin(async (req, res) => {
   const id = Number(req.body.id);
@@ -208,6 +219,15 @@ app.post('/api/admin/reset', admin(async (req, res) => {
   res.json({ username: u.rows[0].username, path: '/recuperar#' + token });
 }));
 
+// Uso de la app: solo qué sección se abrió y qué día. Nunca montos ni descripciones.
+const KINDS = ['entrada', 'inicio', 'gastos', 'ahorro', 'utiles', 'asesor'];
+app.post('/api/event', auth(async (req, res) => {
+  const k = String(req.body.k || '');
+  if (!KINDS.includes(k)) return res.status(400).json({ error: 'evento no válido' });
+  if (!limited('ev:' + req.user.id, 300, 3600e3)) await pool.query('insert into usage (user_id, day, kind, n) values ($1, ' + TODAY + ', $2, 1) on conflict (user_id, day, kind) do update set n = usage.n + 1', [req.user.id, k]);
+  res.json({ ok: true });
+}));
+
 // IA de Juanfer. El texto que arma la página llega como mensaje del usuario;
 // las reglas de comportamiento las fija el servidor.
 const SYSTEM = 'Sos Juanfer, el asistente de una app argentina de control de gastos personales. Hablás en español rioplatense, cercano y directo, y solo ayudás con la plata de quien te escribe: sus gastos, su presupuesto, sus ahorros y sus metas, a partir de los números que vienen en el mensaje. Si te piden otra cosa, decí en una línea que solo podés ayudar con eso. Respondé corto, en texto plano y sin markdown.';
@@ -215,7 +235,7 @@ app.post('/api/ai', auth(async (req, res) => {
   if (!ai) return res.status(503).json({ code: 'sampling_disabled', error: 'La IA no está configurada.' });
   const prompt = String(req.body.prompt || '');
   if (!prompt.trim() || prompt.length > 20000) return res.status(400).json({ code: 'invalid_argument', error: 'pedido no válido' });
-  const u = await pool.query('insert into ai_usage (user_id, day, n) values ($1, current_date, 1) on conflict (user_id, day) do update set n = ai_usage.n + 1 returning n', [req.user.id]);
+  const u = await pool.query('insert into ai_usage (user_id, day, n) values ($1, ' + TODAY + ', 1) on conflict (user_id, day) do update set n = ai_usage.n + 1 returning n', [req.user.id]);
   if (u.rows[0].n > AI_DAILY_LIMIT) return res.status(429).json({ code: 'rate_limited', error: 'Llegaste al límite de hoy.' });
   try {
     const msg = await ai.beta.messages.create({

@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="es"><head><title>vuelto · Usuarios</title><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><link rel="icon" href="/icons/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap"><style>
+<!DOCTYPE html><html lang="es"><head><title>vuelto · Panel</title><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><link rel="icon" href="/icons/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap"><style>
 :root{--paper:#F4F1F1;--card:#fff;--ink:#190A0C;--muted:#6B5D60;--line:#E9E1E2;--accent:#D8121F;--link:#C00F1B}
 @media(prefers-color-scheme:dark){:root{--paper:#120B0C;--card:#1D1315;--ink:#F6EEEE;--muted:#B5A6A9;--line:#38282B;--link:#FF7A82}}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.45 "Instrument Sans",system-ui,sans-serif}
@@ -12,26 +12,54 @@ button{font:600 15px "Instrument Sans",sans-serif;cursor:pointer;border-radius:9
 table{width:100%;border-collapse:collapse}th{text-align:left;font-size:13px;color:var(--muted);font-weight:500}th,td{padding:12px 8px;border-bottom:1px solid var(--line)}tr:last-child td{border-bottom:0}td.u{font-weight:600;overflow-wrap:anywhere}td:last-child{text-align:right}
 .link{margin-bottom:16px;border-color:var(--accent)}.link input{margin:0 0 12px;font-size:14px}
 @media(max-width:600px){thead{display:none}tr{display:block;padding:12px 0;border-bottom:1px solid var(--line)}tr:last-child{border:0}td,td:last-child{display:block;border:0;padding:3px 0;text-align:left}td[data-l]::before{content:attr(data-l) ": ";color:var(--muted)}td:last-child{padding-top:10px}}
+
+:root{--bar:#D8121F;--track:#F0E4E5}@media(prefers-color-scheme:dark){:root{--bar:#F0434E;--track:#332326}}
+h2{font:700 19px/1.2 "Bricolage Grotesque",sans-serif;margin:0 0 4px}.card{margin-bottom:16px}.card>p{font-size:14px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}.tile{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px}.tile b{display:block;font:800 32px/1.1 "Bricolage Grotesque",sans-serif}.tile span{font-size:13.5px;color:var(--muted)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}.plot{position:relative;height:150px;display:flex;align-items:flex-end;gap:2px;border-bottom:1px solid var(--line);margin-top:22px}.plot .col{flex:1;height:100%;display:flex;align-items:flex-end;justify-content:center;border-radius:4px;padding:0}.plot button{background:none;border:0;border-radius:0;cursor:default}.plot i{width:100%;max-width:22px;background:var(--bar);border-radius:4px 4px 0 0}.plot .col:hover i,.plot .col:focus i{opacity:.7}
+.plot::before{content:attr(data-max);position:absolute;top:-20px;left:0;font-size:12.5px;color:var(--muted)}.ax{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-top:6px}
+.tip{position:absolute;bottom:calc(100% + 2px);transform:translateX(-50%);background:var(--ink);color:var(--card);font-size:13px;padding:5px 10px;border-radius:9px;white-space:nowrap;pointer-events:none}
+.hb{margin:14px 0 0}.hb div{display:flex;justify-content:space-between;gap:10px;font-size:14.5px}.hb div span:last-child{color:var(--muted);text-align:right}.hb .tr{display:block;height:8px;border-radius:4px;background:var(--track);margin-top:5px}.hb .tr i{display:block;height:100%;border-radius:4px;background:var(--bar)}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}main{max-width:980px}
+@media(max-width:760px){.tiles{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr;gap:0}}@media(max-width:600px){td.num{text-align:left}.top h1{margin-right:auto;width:100%}}
 </style></head><body><main>
 <form class="card box" id="login" hidden><h1>vuelto<i>.</i></h1><p>Panel de administración</p><label>Clave de administración<input id="key" type="password" autocomplete="current-password" required></label><div class="err" id="lerr" role="alert"></div><button class="go full">Entrar</button></form>
-<div id="panel" hidden><div class="top"><h1>Usuarios</h1><button id="csv">Descargar planilla</button><button id="out">Salir</button></div><p id="count"></p>
+<div id="panel" hidden><div class="top"><h1>Panel</h1><button id="ref">Actualizar</button><button id="csv">Descargar planilla</button><button id="out">Salir</button></div><p id="count"></p>
 <div class="err" id="perr" role="alert"></div>
+<div class="tiles" id="tiles"></div>
+<section class="card"><h2>Personas que entraron por día</h2><p>Últimos 30 días</p><div class="plot" id="plot"></div><div class="ax"><span id="ax0"></span><span>Hoy</span></div></section>
+<div class="two"><section class="card"><h2>Secciones más usadas</h2><p>Veces que se abrieron en los últimos 30 días</p><div id="secs"></div></section>
+<section class="card"><h2>Qué configuró la gente</h2><p>Del total de personas registradas</p><div id="feats"></div></section></div>
 <section class="card link" id="linkBox" hidden aria-live="polite"><p id="linkTxt"></p><input id="link" readonly aria-label="Enlace para recuperar la cuenta"><button class="go" id="copy">Copiar mensaje</button></section>
-<section class="card"><table><thead><tr><th>Usuario</th><th>Se registró</th><th>Última vez que entró</th><th></th></tr></thead><tbody id="rows"></tbody></table></section></div>
+<section class="card"><h2>Usuarios</h2><p>Días activos y consultas a Juanfer: últimos 30 días</p><table><thead><tr><th>Usuario</th><th>Se registró</th><th>Última vez</th><th class="num">Días activos</th><th class="num">Gastos anotados</th><th class="num">Consultas IA</th><th></th></tr></thead><tbody id="rows"></tbody></table></section></div>
 </main><script>
 const $=id=>document.getElementById(id);let users=[],msg='';
 const api=async(m,u,b)=>{const r=await fetch(u,{method:m,headers:b?{'Content-Type':'application/json'}:{},body:b?JSON.stringify(b):undefined});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||'No se pudo.'),{status:r.status});return j};
 const f=d=>d?new Date(d).toLocaleString('es-AR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).replace(',',''):'—';
 const td=(t,l,c)=>{const e=document.createElement('td');if(l)e.dataset.l=l;if(c)e.className=c;e.append(t);return e};
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const dm=d=>d.slice(8)+'/'+d.slice(5,7),pl=(n,a,b)=>n+' '+(n===1?a:b);
+const bar=(name,val,frac)=>{const w=el('div','hb'),r=el('div'),t=el('span','tr'),i=el('i');i.style.width=Math.min(100,frac*100)+'%';if(!frac)i.hidden=true;r.append(el('span','',name),el('span','',val));t.append(i);w.append(r,t);return w};
+function draw(s){const t=s.totals;
+$('count').textContent=t.desde?'El uso se mide desde el '+dm(t.desde)+'. Los montos y en qué gasta cada persona no se muestran.':'El uso se empieza a medir cuando alguien entre a la app.';
+$('tiles').replaceChildren(...[[t.total,'registradas'],[t.hoy,'entraron hoy'],[t.semana,'entraron en los últimos 7 días'],[t.vuelven,'volvieron otro día (30 días)'],[t.nuevos,'nuevas en 7 días'],[t.gastos,'gastos anotados en total'],[t.ia,'consultas a Juanfer (30 días)'],[t.total?(t.gastos/t.total).toLocaleString('es-AR',{maximumFractionDigits:1}):'0','gastos por persona, promedio']].map(([n,l])=>{const d=el('div','tile');d.append(el('b','',typeof n==='number'?n.toLocaleString('es-AR'):n),el('span','',l));return d}));
+const max=Math.max(1,...s.days.map(d=>d.n)),P=$('plot');P.dataset.max=max;$('ax0').textContent=dm(s.days[0].day);
+const tip=el('div','tip');tip.hidden=true;
+P.replaceChildren(...s.days.map((d,k)=>{const c=el('button','col'),i=el('i');c.type='button';i.style.height=d.n/max*100+'%';const txt=dm(d.day)+': '+pl(d.n,'persona','personas');c.setAttribute('aria-label',txt);c.append(i);const on=()=>{tip.textContent=txt;tip.hidden=false;tip.style.left=Math.min(88,Math.max(12,(k+.5)/s.days.length*100))+'%'},off=()=>{tip.hidden=true};c.onmouseenter=c.onfocus=on;c.onmouseleave=c.onblur=off;return c}),tip);
+const N={inicio:'Inicio',gastos:'Gastos',ahorro:'Ahorro',utiles:'Útiles',asesor:'Juanfer'},m=Object.fromEntries(s.sections.map(x=>[x.kind,x])),L=Object.keys(N).map(k=>({k,n:0,people:0,...m[k]})).sort((a,b)=>b.n-a.n),mx=Math.max(1,...L.map(x=>x.n));
+$('secs').replaceChildren(...L.map(x=>bar(N[x.k],pl(x.n,'vez','veces')+' · '+pl(x.people,'persona','personas'),x.n/mx)));
+const F=[['ingresos','Cargó sus ingresos'],['ahorro','Se puso un ahorro mensual'],['metas','Creó una meta'],['categorias','Creó categorías propias'],['foto','Le cambió la foto a Juanfer']];
+$('feats').replaceChildren(...F.map(([k,l])=>bar(l,(s.features[k]||0)+' de '+t.total,t.total?(s.features[k]||0)/t.total:0)));}
 function gate(){$('panel').hidden=true;$('login').hidden=false;$('key').focus()}
-async function load(){try{users=(await api('GET','/api/admin/users')).users}catch(e){if(e.status===401)return gate();$('panel').hidden=false;$('perr').textContent=e.message||'Sin conexión. Recargá la página.';return}
-$('login').hidden=true;$('panel').hidden=false;$('count').textContent=users.length?users.length+(users.length===1?' persona registrada':' personas registradas'):'Todavía no se registró nadie.';
+async function load(){let st;try{st=await api('GET','/api/admin/stats');users=st.users}catch(e){if(e.status===401)return gate();$('panel').hidden=false;$('perr').textContent=e.message||'Sin conexión. Recargá la página.';return}
+$('login').hidden=true;$('panel').hidden=false;$('perr').textContent='';draw(st);
 $('rows').replaceChildren(...users.map(u=>{const tr=document.createElement('tr'),b=document.createElement('button');b.textContent='Recuperar cuenta';b.setAttribute('aria-label','Recuperar la cuenta de '+u.username);
 b.onclick=async()=>{b.disabled=true;$('perr').textContent='';try{const j=await api('POST','/api/admin/reset',{id:u.id});const url=location.origin+j.path;msg='Tu usuario de vuelto es '+j.username+'. Entrá acá para elegir otra contraseña (el enlace sirve una sola vez y vence en 24 horas): '+url;$('linkTxt').textContent='Enlace para '+j.username+'. Sirve una sola vez y vence en 24 horas. Mandáselo solo a esa persona.';$('link').value=url;$('copy').textContent='Copiar mensaje';$('linkBox').hidden=false;$('linkBox').scrollIntoView({block:'center'})}catch(e){if(e.status===401)gate();else $('perr').textContent=e.message}b.disabled=false};
-tr.append(td(u.username,'','u'),td(f(u.created_at),'Se registró'),td(f(u.last_seen),'Última vez que entró'),td(b));return tr}))}
+tr.append(td(u.username,'','u'),td(f(u.created_at),'Se registró'),td(f(u.last_seen),'Última vez'),td(String(u.dias),'Días activos','num'),td(String(u.gastos),'Gastos anotados','num'),td(String(u.ia),'Consultas IA','num'),td(b));return tr}))}
 $('login').onsubmit=async e=>{e.preventDefault();$('lerr').textContent='';try{await api('POST','/api/admin/login',{key:$('key').value});$('key').value='';load()}catch(x){$('lerr').textContent=x.message}};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(msg);$('copy').textContent='Copiado'}catch(e){$('link').select()}};
+$('ref').onclick=load;
 $('out').onclick=async()=>{await api('POST','/api/admin/logout',{}).catch(()=>{});location.reload()};
-$('csv').onclick=()=>{const c='\ufeffUsuario;Se registró;Última vez que entró\r\n'+users.map(u=>[u.username,f(u.created_at),f(u.last_seen)].join(';')).join('\r\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([c],{type:'text/csv;charset=utf-8'}));a.download='usuarios-vuelto.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$('csv').onclick=()=>{const c='\ufeffUsuario;Se registró;Última vez que entró;Días activos (30 días);Gastos anotados;Consultas IA (30 días)\r\n'+users.map(u=>[u.username,f(u.created_at),f(u.last_seen),u.dias,u.gastos,u.ia].join(';')).join('\r\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([c],{type:'text/csv;charset=utf-8'}));a.download='usuarios-vuelto.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 load();
 </script></body></html>
