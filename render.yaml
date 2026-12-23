@@ -1,0 +1,24 @@
+# Infraestructura en Render. Las claves (ANTHROPIC_API_KEY, INVITE_CODE) no van acá:
+# se cargan a mano en las variables de entorno del servicio.
+databases:
+  - name: vuelto-db
+    plan: free
+    region: oregon
+    postgresMajorVersion: "16"
+services:
+  - type: web
+    name: vuelto
+    runtime: node
+    plan: free
+    region: oregon
+    branch: main
+    buildCommand: npm ci
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: vuelto-db
+          property: connectionString

@@ -1,0 +1,177 @@
+// Servidor de "vuelto": cuentas con usuario y contraseña, datos por usuario en Postgres
+// y el análisis con IA de Juanfer (la clave de Anthropic vive solo acá, nunca en el navegador).
+const express = require('express');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const { Pool } = require('pg');
+const Anthropic = require('@anthropic-ai/sdk');
+
+const PORT = process.env.PORT || 3000;
+const PROD = process.env.NODE_ENV === 'production' || !!process.env.RENDER;
+const INVITE = (process.env.INVITE_CODE || '').trim();
+const AI_MODEL = process.env.AI_MODEL || 'claude-opus-5-6';
+const AI_DAILY_LIMIT = +process.env.AI_DAILY_LIMIT || 20;
+const SESSION_DAYS = 60;
+
+const dbUrl = process.env.DATABASE_URL;
+if (!dbUrl) {
+  // Sin base de datos configurada: avisar en la página en vez de caerse.
+  console.error('Falta DATABASE_URL');
+  require('http').createServer((req, res) => { res.writeHead(req.url === '/healthz' ? 200 : 503, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end(req.url === '/healthz' ? 'ok' : 'Falta configurar la base de datos (variable DATABASE_URL).'); }).listen(PORT);
+  return;
+}
+const pool = new Pool({ connectionString: dbUrl, ssl: /localhost|127\.0\.0\.1|\/var\/run/.test(dbUrl) || process.env.PGSSL === 'off' ? false : { rejectUnauthorized: false }, max: 5 });
+const ai = process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
+
+async function migrate() {
+  await pool.query(`
+    create table if not exists users (id serial primary key, username text unique not null, pass_hash text not null, created_at timestamptz not null default now());
+    create table if not exists sessions (token_hash text primary key, user_id int not null references users(id) on delete cascade, expires_at timestamptz not null);
+    create table if not exists docs (user_id int not null references users(id) on delete cascade, key text not null, data jsonb not null, updated_at timestamptz not null default now(), primary key (user_id, key));
+    create table if not exists ai_usage (user_id int not null references users(id) on delete cascade, day date not null, n int not null default 0, primary key (user_id, day));
+  `);
+}
+
+// ---------- contraseñas y sesiones ----------
+const scrypt = (pass, salt) => new Promise((ok, no) => crypto.scrypt(pass, salt, 64, (e, k) => e ? no(e) : ok(k)));
+async function hashPass(pass) { const salt = crypto.randomBytes(16); return salt.toString('hex') + ':' + (await scrypt(pass, salt)).toString('hex'); }
+async function checkPass(pass, stored) {
+  const [s, h] = String(stored).split(':'); if (!s || !h) return false;
+  const a = await scrypt(pass, Buffer.from(s, 'hex')), b = Buffer.from(h, 'hex');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+const sha = t => crypto.createHash('sha256').update(t).digest('hex');
+const cookieOf = req => { const m = /(?:^|;\s*)sid=([a-f0-9]{64})/.exec(req.headers.cookie || ''); return m ? m[1] : null; };
+function setCookie(res, token, maxAge) {
+  res.setHeader('Set-Cookie', 'sid=' + token + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + maxAge + (PROD ? '; Secure' : ''));
+}
+async function startSession(res, userId) {
+  const token = crypto.randomBytes(32).toString('hex');
+  await pool.query("insert into sessions (token_hash, user_id, expires_at) values ($1, $2, now() + ($3 || ' days')::interval)", [sha(token), userId, String(SESSION_DAYS)]);
+  setCookie(res, token, SESSION_DAYS * 86400);
+}
+async function userOf(req) {
+  const t = cookieOf(req); if (!t) return null;
+  const r = await pool.query('select u.id, u.username from sessions s join users u on u.id = s.user_id where s.token_hash = $1 and s.expires_at > now()', [sha(t)]);
+  return r.rows[0] || null;
+}
+
+// Freno simple contra adivinar contraseñas o crear cuentas en masa (en memoria).
+const hits = new Map();
+function limited(key, max, ms) {
+  const now = Date.now(), h = (hits.get(key) || []).filter(t => now - t < ms);
+  if (h.length >= max) { hits.set(key, h); return true; }
+  h.push(now); hits.set(key, h); return false;
+}
+setInterval(() => { const now = Date.now(); for (const [k, v] of hits) if (!v.some(t => now - t < 3600e3)) hits.delete(k); }, 600e3).unref();
+
+// ---------- app ----------
+const app = express();
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('X-Frame-Options', 'DENY');
+  next();
+});
+app.use(express.json({ limit: '600kb' }));
+// Los cambios solo se aceptan desde la propia página (defensa contra pedidos desde otros sitios).
+app.use('/api', (req, res, next) => {
+  if (req.method === 'GET') return next();
+  const origin = req.headers.origin;
+  if (origin) { try { if (new URL(origin).host !== req.headers.host) return res.status(403).json({ error: 'origen no permitido' }); } catch (e) { return res.status(403).json({ error: 'origen no permitido' }); } }
+  if (!req.is('application/json')) return res.status(415).json({ error: 'formato no permitido' });
+  next();
+});
+const wrap = fn => (req, res) => fn(req, res).catch(e => { console.error(e); if (!res.headersSent) res.status(500).json({ error: 'Algo falló en el servidor. Probá de nuevo.' }); });
+const auth = fn => wrap(async (req, res) => { const u = await userOf(req); if (!u) return res.status(401).json({ error: 'Iniciá sesión de nuevo.' }); req.user = u; return fn(req, res); });
+
+const cleanUser = s => String(s || '').trim().toLowerCase();
+app.get('/api/me', wrap(async (req, res) => {
+  const u = await userOf(req);
+  res.json({ user: u ? { id: 'u' + u.id, name: u.username } : null, ai: !!ai, invite: !!INVITE });
+}));
+app.post('/api/register', wrap(async (req, res) => {
+  if (limited('reg:' + req.ip, 8, 3600e3)) return res.status(429).json({ error: 'Demasiados intentos. Probá de nuevo más tarde.' });
+  const username = cleanUser(req.body.username), password = String(req.body.password || '');
+  if (INVITE) {
+    const a = Buffer.from(sha(String(req.body.invite || '').trim())), b = Buffer.from(sha(INVITE));
+    if (!crypto.timingSafeEqual(a, b)) return res.status(403).json({ error: 'El código de invitación no es correcto.' });
+  }
+  if (!/^[a-z0-9_.]{3,20}$/.test(username)) return res.status(400).json({ error: 'El usuario tiene que tener entre 3 y 20 letras, números, puntos o guiones bajos.' });
+  if (password.length < 8 || password.length > 200) return res.status(400).json({ error: 'La contraseña tiene que tener al menos 8 caracteres.' });
+  const r = await pool.query('insert into users (username, pass_hash) values ($1, $2) on conflict (username) do nothing returning id', [username, await hashPass(password)]);
+  if (!r.rows[0]) return res.status(409).json({ error: 'Ese usuario ya existe. Elegí otro.' });
+  await startSession(res, r.rows[0].id);
+  res.json({ user: { id: 'u' + r.rows[0].id, name: username } });
+}));
+app.post('/api/login', wrap(async (req, res) => {
+  const username = cleanUser(req.body.username), password = String(req.body.password || '').slice(0, 200);
+  if (limited('login:' + req.ip + ':' + username, 10, 900e3)) return res.status(429).json({ error: 'Demasiados intentos. Esperá unos minutos y probá de nuevo.' });
+  const r = await pool.query('select id, pass_hash from users where username = $1', [username]);
+  const ok = r.rows[0] ? await checkPass(password, r.rows[0].pass_hash) : (await hashPass(password), false);
+  if (!ok) return res.status(401).json({ error: 'Usuario o contraseña incorrectos.' });
+  await startSession(res, r.rows[0].id);
+  res.json({ user: { id: 'u' + r.rows[0].id, name: username } });
+}));
+app.post('/api/logout', wrap(async (req, res) => {
+  const t = cookieOf(req); if (t) await pool.query('delete from sessions where token_hash = $1', [sha(t)]);
+  setCookie(res, '', 0); res.json({ ok: true });
+}));
+
+// Datos: cada usuario solo lee y escribe sus propios documentos.
+app.get('/api/data', auth(async (req, res) => {
+  const r = await pool.query('select key, data from docs where user_id = $1', [req.user.id]);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ docs: Object.fromEntries(r.rows.map(x => [x.key, x.data])) });
+}));
+app.put('/api/data/:key', auth(async (req, res) => {
+  const key = req.params.key, data = req.body && req.body.data;
+  if (!/^(settings|m\d{4}-\d{2})$/.test(key)) return res.status(400).json({ error: 'documento no válido' });
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return res.status(400).json({ error: 'datos no válidos' });
+  await pool.query('insert into docs (user_id, key, data) values ($1, $2, $3) on conflict (user_id, key) do update set data = excluded.data, updated_at = now()', [req.user.id, key, JSON.stringify(data)]);
+  res.json({ ok: true });
+}));
+
+// IA de Juanfer. El texto que arma la página llega como mensaje del usuario;
+// las reglas de comportamiento las fija el servidor.
+const SYSTEM = 'Sos Juanfer, el asistente de una app argentina de control de gastos personales. Hablás en español rioplatense, cercano y directo, y solo ayudás con la plata de quien te escribe: sus gastos, su presupuesto, sus ahorros y sus metas, a partir de los números que vienen en el mensaje. Si te piden otra cosa, decí en una línea que solo podés ayudar con eso. Respondé corto, en texto plano y sin markdown.';
+app.post('/api/ai', auth(async (req, res) => {
+  if (!ai) return res.status(503).json({ code: 'sampling_disabled', error: 'La IA no está configurada.' });
+  const prompt = String(req.body.prompt || '');
+  if (!prompt.trim() || prompt.length > 20000) return res.status(400).json({ code: 'invalid_argument', error: 'pedido no válido' });
+  const u = await pool.query('insert into ai_usage (user_id, day, n) values ($1, current_date, 1) on conflict (user_id, day) do update set n = ai_usage.n + 1 returning n', [req.user.id]);
+  if (u.rows[0].n > AI_DAILY_LIMIT) return res.status(429).json({ code: 'rate_limited', error: 'Llegaste al límite de hoy.' });
+  try {
+    const msg = await ai.beta.messages.create({
+      model: AI_MODEL,
+      max_tokens: 4000,
+      output_config: { effort: 'low' },
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      system: SYSTEM,
+      messages: [{ role: 'user', content: prompt }],
+    });
+    if (msg.stop_reason === 'refusal') return res.status(422).json({ code: 'refused', error: 'No pude responder eso.' });
+    const text = msg.content.filter(b => b.type === 'text').map(b => b.text).join('').trim();
+    res.json({ text });
+  } catch (e) {
+    if (e instanceof Anthropic.RateLimitError) return res.status(429).json({ code: 'rate_limited', error: 'Mucho uso ahora mismo.' });
+    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) { console.error('Clave de Anthropic rechazada:', e.status); return res.status(503).json({ code: 'sampling_disabled', error: 'La IA no está disponible.' }); }
+    if (e instanceof Anthropic.APIError) { console.error('Error de la API de Anthropic:', e.status, e.message); return res.status(502).json({ code: 'unavailable', error: 'La IA no respondió.' }); }
+    throw e;
+  }
+}));
+app.use('/api', (req, res) => res.status(404).json({ error: 'no existe' }));
+
+// La página: el mismo index.html de siempre con el conector (shim.js) cargado antes.
+const page = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').replace('<script>', '<script src="/shim.js"></script>\n<script>');
+const shim = fs.readFileSync(path.join(__dirname, 'shim.js'), 'utf8');
+app.get('/shim.js', (req, res) => res.type('js').setHeader('Cache-Control', 'no-cache').send(shim));
+app.get('/healthz', (req, res) => res.send('ok'));
+app.get('/', (req, res) => res.type('html').setHeader('Cache-Control', 'no-cache').send(page));
+app.use((req, res) => res.redirect('/'));
+
+migrate().then(() => app.listen(PORT, () => console.log('vuelto escuchando en ' + PORT + (ai ? '' : ' (sin IA: falta ANTHROPIC_API_KEY)')))).catch(e => { console.error('No pude preparar la base de datos:', e); process.exit(1); });
