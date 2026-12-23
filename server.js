@@ -167,9 +167,19 @@ app.post('/api/ai', auth(async (req, res) => {
 app.use('/api', (req, res) => res.status(404).json({ error: 'no existe' }));
 
 // La página: el mismo index.html de siempre con el conector (shim.js) cargado antes.
-const page = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').replace('<script>', '<script src="/shim.js"></script>\n<script>');
+// Ícono y nombre para "Agregar a inicio" (iPhone y Android). Van acá para que no se pierdan si se reemplaza index.html.
+const HEAD = '<link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">\n<link rel="icon" href="/icons/icon-192.png" type="image/png" sizes="192x192">\n<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">\n<link rel="manifest" href="/manifest.webmanifest">\n<meta name="apple-mobile-web-app-title" content="vuelto">\n<meta name="application-name" content="vuelto">\n<meta name="theme-color" content="#D8121F">\n';
+const MANIFEST = { id: '/', name: 'vuelto', short_name: 'vuelto', description: 'Controlá tus gastos del mes.', lang: 'es-AR', start_url: '/', scope: '/', display: 'standalone', background_color: '#F4F1F1', theme_color: '#D8121F', icons: [
+  { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+  { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+  { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+] };
+const page = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').replace('<script>', '<script src="/shim.js"></script>\n<script>').replace('</title>', '</title>\n' + HEAD);
 const shim = fs.readFileSync(path.join(__dirname, 'shim.js'), 'utf8');
 app.get('/shim.js', (req, res) => res.type('js').setHeader('Cache-Control', 'no-cache').send(shim));
+app.use('/icons', express.static(path.join(__dirname, 'icons'), { maxAge: '1d' }));
+app.get('/apple-touch-icon.png', (req, res) => res.sendFile(path.join(__dirname, 'icons', 'apple-touch-icon.png')));
+app.get('/manifest.webmanifest', (req, res) => res.type('application/manifest+json').send(JSON.stringify(MANIFEST)));
 app.get('/healthz', (req, res) => res.send('ok'));
 app.get('/', (req, res) => res.type('html').setHeader('Cache-Control', 'no-cache').send(page));
 app.use((req, res) => res.redirect('/'));
