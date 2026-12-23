@@ -2,7 +2,9 @@
 # se cargan a mano en las variables de entorno del servicio.
 databases:
   - name: vuelto-db
-    plan: free
+    plan: 0.1c-256mb
+    diskSizeGB: 1
+    storageAutoscalingEnabled: false
     region: oregon
     postgresMajorVersion: "16"
 services:
