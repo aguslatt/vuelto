@@ -1,0 +1,37 @@
+<!DOCTYPE html><html lang="es"><head><title>vuelto · Usuarios</title><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><link rel="icon" href="/icons/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap"><style>
+:root{--paper:#F4F1F1;--card:#fff;--ink:#190A0C;--muted:#6B5D60;--line:#E9E1E2;--accent:#D8121F;--link:#C00F1B}
+@media(prefers-color-scheme:dark){:root{--paper:#120B0C;--card:#1D1315;--ink:#F6EEEE;--muted:#B5A6A9;--line:#38282B;--link:#FF7A82}}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.45 "Instrument Sans",system-ui,sans-serif}
+main{max-width:820px;margin:0 auto;padding:28px 16px 60px}.box{max-width:400px;margin:8vh auto 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:22px}
+h1{font:800 34px/1.05 "Bricolage Grotesque",sans-serif;letter-spacing:-.03em;margin:0 0 8px}h1 i{font-style:normal;color:var(--accent)}p{margin:0 0 14px;color:var(--muted)}
+label{display:block;font-size:14px;color:var(--muted);margin-bottom:14px}input{display:block;width:100%;margin-top:6px;font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+button{font:600 15px "Instrument Sans",sans-serif;cursor:pointer;border-radius:999px;padding:10px 16px;border:1px solid var(--line);background:var(--card);color:var(--ink)}button.go{background:var(--accent);border-color:var(--accent);color:#fff}button.full{width:100%;padding:14px}button:disabled{opacity:.55;cursor:default}
+.err{color:var(--link);min-height:1.4em;margin:0 0 10px}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 16px}.top h1{margin:0 auto 0 0}
+table{width:100%;border-collapse:collapse}th{text-align:left;font-size:13px;color:var(--muted);font-weight:500}th,td{padding:12px 8px;border-bottom:1px solid var(--line)}tr:last-child td{border-bottom:0}td.u{font-weight:600;overflow-wrap:anywhere}td:last-child{text-align:right}
+.link{margin-bottom:16px;border-color:var(--accent)}.link input{margin:0 0 12px;font-size:14px}
+@media(max-width:600px){thead{display:none}tr{display:block;padding:12px 0;border-bottom:1px solid var(--line)}tr:last-child{border:0}td,td:last-child{display:block;border:0;padding:3px 0;text-align:left}td[data-l]::before{content:attr(data-l) ": ";color:var(--muted)}td:last-child{padding-top:10px}}
+</style></head><body><main>
+<form class="card box" id="login" hidden><h1>vuelto<i>.</i></h1><p>Panel de administración</p><label>Clave de administración<input id="key" type="password" autocomplete="current-password" required></label><div class="err" id="lerr" role="alert"></div><button class="go full">Entrar</button></form>
+<div id="panel" hidden><div class="top"><h1>Usuarios</h1><button id="csv">Descargar planilla</button><button id="out">Salir</button></div><p id="count"></p>
+<div class="err" id="perr" role="alert"></div>
+<section class="card link" id="linkBox" hidden aria-live="polite"><p id="linkTxt"></p><input id="link" readonly aria-label="Enlace para recuperar la cuenta"><button class="go" id="copy">Copiar mensaje</button></section>
+<section class="card"><table><thead><tr><th>Usuario</th><th>Se registró</th><th>Última vez que entró</th><th></th></tr></thead><tbody id="rows"></tbody></table></section></div>
+</main><script>
+const $=id=>document.getElementById(id);let users=[],msg='';
+const api=async(m,u,b)=>{const r=await fetch(u,{method:m,headers:b?{'Content-Type':'application/json'}:{},body:b?JSON.stringify(b):undefined});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||'No se pudo.'),{status:r.status});return j};
+const f=d=>d?new Date(d).toLocaleString('es-AR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).replace(',',''):'—';
+const td=(t,l,c)=>{const e=document.createElement('td');if(l)e.dataset.l=l;if(c)e.className=c;e.append(t);return e};
+function gate(){$('panel').hidden=true;$('login').hidden=false;$('key').focus()}
+async function load(){try{users=(await api('GET','/api/admin/users')).users}catch(e){if(e.status===401)return gate();$('panel').hidden=false;$('perr').textContent=e.message||'Sin conexión. Recargá la página.';return}
+$('login').hidden=true;$('panel').hidden=false;$('count').textContent=users.length?users.length+(users.length===1?' persona registrada':' personas registradas'):'Todavía no se registró nadie.';
+$('rows').replaceChildren(...users.map(u=>{const tr=document.createElement('tr'),b=document.createElement('button');b.textContent='Recuperar cuenta';b.setAttribute('aria-label','Recuperar la cuenta de '+u.username);
+b.onclick=async()=>{b.disabled=true;$('perr').textContent='';try{const j=await api('POST','/api/admin/reset',{id:u.id});const url=location.origin+j.path;msg='Tu usuario de vuelto es '+j.username+'. Entrá acá para elegir otra contraseña (el enlace sirve una sola vez y vence en 24 horas): '+url;$('linkTxt').textContent='Enlace para '+j.username+'. Sirve una sola vez y vence en 24 horas. Mandáselo solo a esa persona.';$('link').value=url;$('copy').textContent='Copiar mensaje';$('linkBox').hidden=false;$('linkBox').scrollIntoView({block:'center'})}catch(e){if(e.status===401)gate();else $('perr').textContent=e.message}b.disabled=false};
+tr.append(td(u.username,'','u'),td(f(u.created_at),'Se registró'),td(f(u.last_seen),'Última vez que entró'),td(b));return tr}))}
+$('login').onsubmit=async e=>{e.preventDefault();$('lerr').textContent='';try{await api('POST','/api/admin/login',{key:$('key').value});$('key').value='';load()}catch(x){$('lerr').textContent=x.message}};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(msg);$('copy').textContent='Copiado'}catch(e){$('link').select()}};
+$('out').onclick=async()=>{await api('POST','/api/admin/logout',{}).catch(()=>{});location.reload()};
+$('csv').onclick=()=>{const c='\ufeffUsuario;Se registró;Última vez que entró\r\n'+users.map(u=>[u.username,f(u.created_at),f(u.last_seen)].join(';')).join('\r\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([c],{type:'text/csv;charset=utf-8'}));a.download='usuarios-vuelto.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+load();
+</script></body></html>

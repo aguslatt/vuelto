@@ -38,24 +38,26 @@
     const run = () => {
       if (document.getElementById('loginGate')) return;
       const g = document.createElement('div'); g.id = 'loginGate';
-      g.innerHTML = '<style>#loginGate{position:fixed;inset:0;z-index:1000;background:var(--paper);display:grid;place-items:center;padding:20px;overflow:auto}#loginGate form{width:100%;max-width:380px;background:var(--card);border:1px solid var(--line);border-radius:28px;padding:26px 22px;display:flex;flex-direction:column;gap:14px}#loginGate h1{margin:0;font:800 40px/1 var(--font-display);letter-spacing:-.03em}#loginGate h1 i{font-style:normal;color:var(--accent)}#loginGate p{margin:0;color:var(--muted);font-size:15px}#loginGate label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--muted)}#loginGate label[hidden]{display:none}#loginGate input{font:inherit;font-size:16px;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:12px 14px}#loginGate button.go{font:700 16px var(--font-display);background:var(--accent);color:var(--accent-ink,#fff);border:0;border-radius:999px;padding:14px;cursor:pointer}#loginGate button.sw{background:none;border:0;font:inherit;color:var(--accent);text-decoration:underline;cursor:pointer;padding:6px}#loginGate .err{color:var(--over,#b00020);font-size:14.5px;min-height:1.2em}</style>' +
+      g.innerHTML = '<style>#loginGate{position:fixed;inset:0;z-index:1000;background:var(--paper);display:grid;place-items:center;padding:20px;overflow:auto}#loginGate form{width:100%;max-width:380px;background:var(--card);border:1px solid var(--line);border-radius:28px;padding:26px 22px;display:flex;flex-direction:column;gap:14px}#loginGate h1{margin:0;font:800 40px/1 var(--font-display);letter-spacing:-.03em}#loginGate h1 i{font-style:normal;color:var(--accent)}#loginGate p{margin:0;color:var(--muted);font-size:15px}#loginGate label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--muted)}#loginGate label[hidden],#loginGate button[hidden],#loginGate p[hidden]{display:none}#loginGate input{font:inherit;font-size:16px;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:12px 14px}#loginGate button.go{font:700 16px var(--font-display);background:var(--accent);color:var(--accent-ink,#fff);border:0;border-radius:999px;padding:14px;cursor:pointer}#loginGate button.sw{background:none;border:0;font:inherit;color:var(--accent);text-decoration:underline;cursor:pointer;padding:6px}#loginGate .err{color:var(--over,#b00020);font-size:14.5px;min-height:1.2em}</style>' +
         '<form autocomplete="on"><h1>vuelto<i>.</i></h1><p id="lgSub"></p>' +
         '<label>Usuario<input id="lgUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required></label>' +
         '<label>Contraseña<input id="lgPass" name="password" type="password" minlength="8" maxlength="200" required></label>' +
         '<label id="lgInvWrap" hidden>Código de invitación<input id="lgInv" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64"></label>' +
-        '<div class="err" id="lgErr" role="alert"></div><button class="go" id="lgGo" type="submit"></button><button class="sw" id="lgSw" type="button"></button></form>';
+        '<div class="err" id="lgErr" role="alert"></div><button class="go" id="lgGo" type="submit"></button><button class="sw" id="lgSw" type="button"></button><button class="sw" id="lgForgot" type="button">Olvidé mi usuario o contraseña</button><p id="lgHelp" hidden>Pedile un enlace para recuperar tu cuenta a la persona que te pasó la app. Con ese enlace ves tu usuario y elegís otra contraseña, sin perder tus gastos.</p></form>';
       document.body.append(g);
       const $ = id => document.getElementById(id); let mode = 'login';
       const paint = () => {
         const reg = mode === 'register';
-        $('lgSub').textContent = reg ? 'Creá tu cuenta. Tus gastos quedan guardados solo para vos.' : 'Entrá para ver tus gastos.';
+        $('lgSub').textContent = reg ? 'Creá tu cuenta. Quien te invitó puede ver tu usuario y cuándo entraste, para ayudarte si te olvidás de algo. Tus gastos y tu contraseña no aparecen ahí.' : 'Entrá para ver tus gastos.';
         $('lgGo').textContent = reg ? 'Crear cuenta' : 'Entrar';
         $('lgSw').textContent = reg ? 'Ya tengo cuenta' : 'No tengo cuenta: crear una';
         $('lgPass').autocomplete = reg ? 'new-password' : 'current-password';
         $('lgInvWrap').hidden = !(reg && info.invite); $('lgInv').required = reg && info.invite;
+        $('lgForgot').hidden = reg; $('lgHelp').hidden = true;
         $('lgErr').textContent = note || ''; note = '';
       };
       paint();
+      $('lgForgot').onclick = () => { $('lgHelp').hidden = !$('lgHelp').hidden; };
       $('lgSw').onclick = () => { mode = mode === 'login' ? 'register' : 'login'; paint(); };
       g.querySelector('form').addEventListener('submit', async e => {
         e.preventDefault(); $('lgErr').textContent = ''; $('lgGo').disabled = true;

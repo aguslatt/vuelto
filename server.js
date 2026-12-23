@@ -10,6 +10,7 @@ const Anthropic = require('@anthropic-ai/sdk');
 const PORT = process.env.PORT || 3000;
 const PROD = process.env.NODE_ENV === 'production' || !!process.env.RENDER;
 const INVITE = (process.env.INVITE_CODE || '').trim();
+const ADMIN_KEY = (process.env.ADMIN_KEY || '').trim();
 const AI_MODEL = process.env.AI_MODEL || 'claude-opus-5-6';
 const AI_DAILY_LIMIT = +process.env.AI_DAILY_LIMIT || 20;
 const SESSION_DAYS = 60;
@@ -22,6 +23,8 @@ if (!dbUrl) {
   return;
 }
 const pool = new Pool({ connectionString: dbUrl, ssl: /localhost|127\.0\.0\.1|\/var\/run/.test(dbUrl) || process.env.PGSSL === 'off' ? false : { rejectUnauthorized: false }, max: 5 });
+// Si se corta una conexión en reposo (por ejemplo, en un mantenimiento), seguir en vez de caerse.
+pool.on && pool.on('error', e => console.error('Conexión a la base cortada:', e.message));
 const ai = process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
 
 async function migrate() {
@@ -30,6 +33,9 @@ async function migrate() {
     create table if not exists sessions (token_hash text primary key, user_id int not null references users(id) on delete cascade, expires_at timestamptz not null);
     create table if not exists docs (user_id int not null references users(id) on delete cascade, key text not null, data jsonb not null, updated_at timestamptz not null default now(), primary key (user_id, key));
     create table if not exists ai_usage (user_id int not null references users(id) on delete cascade, day date not null, n int not null default 0, primary key (user_id, day));
+    create table if not exists resets (token_hash text primary key, user_id int not null references users(id) on delete cascade, expires_at timestamptz not null);
+    alter table users add column if not exists last_seen timestamptz;
+    update users u set last_seen = (select max(s.expires_at) - interval '${SESSION_DAYS} days' from sessions s where s.user_id = u.id) where u.last_seen is null;
   `);
 }
 
@@ -49,6 +55,7 @@ function setCookie(res, token, maxAge) {
 async function startSession(res, userId) {
   const token = crypto.randomBytes(32).toString('hex');
   await pool.query("insert into sessions (token_hash, user_id, expires_at) values ($1, $2, now() + ($3 || ' days')::interval)", [sha(token), userId, String(SESSION_DAYS)]);
+  await pool.query('update users set last_seen = now() where id = $1', [userId]);
   setCookie(res, token, SESSION_DAYS * 86400);
 }
 async function userOf(req) {
@@ -91,6 +98,7 @@ const auth = fn => wrap(async (req, res) => { const u = await userOf(req); if (!
 const cleanUser = s => String(s || '').trim().toLowerCase();
 app.get('/api/me', wrap(async (req, res) => {
   const u = await userOf(req);
+  if (u) await pool.query("update users set last_seen = now() where id = $1 and (last_seen is null or last_seen < now() - interval '10 minutes')", [u.id]);
   res.json({ user: u ? { id: 'u' + u.id, name: u.username } : null, ai: !!ai, invite: !!INVITE });
 }));
 app.post('/api/register', wrap(async (req, res) => {
@@ -133,6 +141,71 @@ app.put('/api/data/:key', auth(async (req, res) => {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return res.status(400).json({ error: 'datos no válidos' });
   await pool.query('insert into docs (user_id, key, data) values ($1, $2, $3) on conflict (user_id, key) do update set data = excluded.data, updated_at = now()', [req.user.id, key, JSON.stringify(data)]);
   res.json({ ok: true });
+}));
+
+// ---------- recuperar la cuenta ----------
+// La administradora genera un enlace de un solo uso (vence en 24 horas). Con ese enlace
+// la persona ve su usuario y elige otra contraseña. Nadie puede ver las contraseñas.
+const TOKEN = /^[a-f0-9]{64}$/;
+app.post('/api/recover/check', wrap(async (req, res) => {
+  if (limited('rec:' + req.ip, 30, 900e3)) return res.status(429).json({ error: 'Demasiados intentos. Esperá unos minutos.' });
+  const t = String(req.body.token || '');
+  const r = TOKEN.test(t) ? await pool.query('select u.username from resets r join users u on u.id = r.user_id where r.token_hash = $1 and r.expires_at > now()', [sha(t)]) : { rows: [] };
+  if (!r.rows[0]) return res.status(404).json({ error: 'Este enlace ya se usó o venció. Pedí uno nuevo.' });
+  res.json({ username: r.rows[0].username });
+}));
+app.post('/api/recover', wrap(async (req, res) => {
+  if (limited('rec:' + req.ip, 30, 900e3)) return res.status(429).json({ error: 'Demasiados intentos. Esperá unos minutos.' });
+  const t = String(req.body.token || ''), password = String(req.body.password || '');
+  if (password.length < 8 || password.length > 200) return res.status(400).json({ error: 'La contraseña tiene que tener al menos 8 caracteres.' });
+  const hash = await hashPass(password);
+  const r = TOKEN.test(t) ? await pool.query('delete from resets where token_hash = $1 and expires_at > now() returning user_id', [sha(t)]) : { rows: [] };
+  if (!r.rows[0]) return res.status(404).json({ error: 'Este enlace ya se usó o venció. Pedí uno nuevo.' });
+  const id = r.rows[0].user_id;
+  await pool.query('update users set pass_hash = $1 where id = $2', [hash, id]);
+  await pool.query('delete from sessions where user_id = $1', [id]);
+  await pool.query('delete from resets where user_id = $1', [id]);
+  await startSession(res, id);
+  res.json({ ok: true });
+}));
+
+// ---------- panel de administración (/admin) ----------
+// Se entra con ADMIN_KEY, que vive solo en las variables de entorno. Muestra usuarios y fechas, nunca gastos.
+const ADMIN_DAYS = 7;
+const sign = v => crypto.createHmac('sha256', ADMIN_KEY).update('admin:' + v).digest('hex');
+const same = (a, b) => crypto.timingSafeEqual(Buffer.from(sha(a)), Buffer.from(sha(b)));
+function adminCookie(res, value, maxAge) {
+  res.setHeader('Set-Cookie', 'adm=' + value + '; Path=/api/admin; HttpOnly; SameSite=Strict; Max-Age=' + maxAge + (PROD ? '; Secure' : ''));
+}
+function isAdmin(req) {
+  if (!ADMIN_KEY) return false;
+  const m = /(?:^|;\s*)adm=(\d{10,16})\.([a-f0-9]{64})/.exec(req.headers.cookie || '');
+  return !!m && +m[1] > Date.now() && same(m[2], sign(m[1]));
+}
+const admin = fn => wrap(async (req, res) => { res.setHeader('Cache-Control', 'no-store'); if (!isAdmin(req)) return res.status(401).json({ error: 'Entrá con la clave de administración.' }); return fn(req, res); });
+app.post('/api/admin/login', wrap(async (req, res) => {
+  if (!ADMIN_KEY) return res.status(503).json({ error: 'Falta configurar ADMIN_KEY en Render.' });
+  if (limited('adm:' + req.ip, 10, 900e3)) return res.status(429).json({ error: 'Demasiados intentos. Esperá unos minutos.' });
+  if (!same(String(req.body.key || '').trim(), ADMIN_KEY)) return res.status(401).json({ error: 'La clave no es correcta.' });
+  const exp = String(Date.now() + ADMIN_DAYS * 864e5);
+  adminCookie(res, exp + '.' + sign(exp), ADMIN_DAYS * 86400);
+  res.json({ ok: true });
+}));
+app.post('/api/admin/logout', (req, res) => { adminCookie(res, '', 0); res.json({ ok: true }); });
+app.get('/api/admin/users', admin(async (req, res) => {
+  const r = await pool.query('select id, username, created_at, last_seen from users order by created_at');
+  res.json({ users: r.rows });
+}));
+app.post('/api/admin/reset', admin(async (req, res) => {
+  const id = Number(req.body.id);
+  if (!Number.isInteger(id) || id < 1 || id > 2147483647) return res.status(400).json({ error: 'Usuario no válido.' });
+  const u = await pool.query('select username from users where id = $1', [id]);
+  if (!u.rows[0]) return res.status(404).json({ error: 'Ese usuario no existe.' });
+  const token = crypto.randomBytes(32).toString('hex');
+  await pool.query('delete from resets where user_id = $1 or expires_at < now()', [id]);
+  await pool.query("insert into resets (token_hash, user_id, expires_at) values ($1, $2, now() + interval '24 hours')", [sha(token), id]);
+  // El token va después del # para que no quede en los registros del servidor.
+  res.json({ username: u.rows[0].username, path: '/recuperar#' + token });
 }));
 
 // IA de Juanfer. El texto que arma la página llega como mensaje del usuario;
@@ -181,6 +254,7 @@ app.use('/icons', express.static(path.join(__dirname, 'icons'), { maxAge: '1d' }
 app.get('/apple-touch-icon.png', (req, res) => res.sendFile(path.join(__dirname, 'icons', 'apple-touch-icon.png')));
 app.get('/manifest.webmanifest', (req, res) => res.type('application/manifest+json').send(JSON.stringify(MANIFEST)));
 app.get('/healthz', (req, res) => res.send('ok'));
+for (const f of ['admin', 'recuperar']) app.get('/' + f, (req, res) => { res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Robots-Tag', 'noindex'); res.sendFile(path.join(__dirname, 'pages', f + '.html')); });
 app.get('/', (req, res) => res.type('html').setHeader('Cache-Control', 'no-cache').send(page));
 app.use((req, res) => res.redirect('/'));
 
