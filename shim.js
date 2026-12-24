@@ -115,6 +115,7 @@
       if (name === 'db') return db;
       if (name === 'user') return { id: async () => (await logged).id };
       if (name === 'sample') { await ready; await logged; return info.ai ? sample : null; }
+      if (name === 'rates') return async () => { await logged; return api('GET', '/api/rates'); };
       return null;
     },
   };

@@ -257,6 +257,27 @@ app.post('/api/ai', auth(async (req, res) => {
     throw e;
   }
 }));
+// Cotizaciones: se piden a DolarApi.com y se guardan unas horas para no consultar en cada visita.
+const RATES_TTL = 3 * 3600e3;
+let ratesCache = null, ratesAt = 0, ratesBusy = null;
+async function loadRates() {
+  const get = async u => { const r = await fetch(u, { signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error('cotizaciones ' + r.status); return r.json(); };
+  const [dol, cot] = await Promise.all([get('https://dolarapi.com/v1/dolares'), get('https://dolarapi.com/v1/cotizaciones')]);
+  const out = [], add = (id, n, sym, row) => { const v = row && +row.venta; if (v > 0 && isFinite(v)) out.push({ id, n, sym, v: Math.round(v * 100) / 100 }); };
+  const casa = c => dol.find(x => x.casa === c), mon = m => cot.find(x => x.moneda === m);
+  add('usd', 'Dólar oficial', 'US$', casa('oficial')); add('usdblue', 'Dólar blue', 'US$', casa('blue')); add('usdmep', 'Dólar MEP', 'US$', casa('bolsa')); add('usdtarjeta', 'Dólar tarjeta', 'US$', casa('tarjeta'));
+  add('eur', 'Euro', '€', mon('EUR')); add('brl', 'Real', 'R$', mon('BRL')); add('uyu', 'Peso uruguayo', '$U', mon('UYU')); add('clp', 'Peso chileno', 'CLP$', mon('CLP'));
+  if (!out.length) throw new Error('cotizaciones vacías');
+  return { updated: new Date().toISOString(), rates: out };
+}
+app.get('/api/rates', auth(async (req, res) => {
+  if (!ratesCache || Date.now() - ratesAt > RATES_TTL) {
+    ratesBusy = ratesBusy || loadRates().then(r => { ratesCache = r; ratesAt = Date.now(); }).catch(e => console.error('No pude traer cotizaciones:', e.message)).finally(() => { ratesBusy = null; });
+    await ratesBusy;
+  }
+  if (!ratesCache) return res.status(503).json({ code: 'unavailable', error: 'Sin cotizaciones por ahora.' });
+  res.setHeader('Cache-Control', 'no-store'); res.json(ratesCache);
+}));
 app.use('/api', (req, res) => res.status(404).json({ error: 'no existe' }));
 
 // La página: el mismo index.html de siempre con el conector (shim.js) cargado antes.
