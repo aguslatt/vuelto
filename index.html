@@ -936,14 +936,24 @@ function readCsv(text) {
   row.push(cur); if (row.some(x => x.trim())) rows.push(row);
   return rows;
 }
-function cellDate(v) {
+const MONTHS3 = {ene: 1, jan: 1, feb: 2, mar: 3, abr: 4, apr: 4, may: 5, jun: 6, jul: 7, ago: 8, aug: 8, sep: 9, set: 9, oct: 10, nov: 11, dic: 12, dec: 12};
+// Lee fechas como 24/12/2026, 12/24/2026 (si mdy), 24/12, 2026-12-24, "24 dic 2026", "24 de diciembre" o el número de serie de Excel.
+function cellDate(v, mdy) {
   if (typeof v === 'number') { if (v < 20000 || v > 80000) return null; const d = new Date(Math.round((v - 25569) * 86400000)); return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()); }
-  const s = String(v).trim(); let m;
+  const s = norm(String(v)).replace(/^(lun|mar|mie|jue|vie|sab|dom|mon|tue|wed|thu|fri|sat|sun)[a-z]*[.,]?\s+(?=\d)/, '').trim(); let m;
+  const yr = y => y == null || y === '' ? null : +y < 100 ? 2000 + +y : +y;
+  const ok = (y, mo, d) => {
+    if (y == null) { y = +today().slice(0, 4); if (y + '-' + pad(mo) + '-' + pad(d) > addDays(today(), 31)) y--; }
+    return y > 1990 && y < 2100 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31 ? y + '-' + pad(mo) + '-' + pad(d) : null;
+  };
   if ((m = /^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/.exec(s))) return ok(+m[1], +m[2], +m[3]);
-  if ((m = /^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})/.exec(s))) return ok(+m[3] < 100 ? 2000 + +m[3] : +m[3], +m[2], +m[1]);
+  if ((m = /^(\d{1,2})[-\/.](\d{1,2})(?:[-\/.](\d{2,4}))?(?!\d)/.exec(s)) && (m[3] || /^\d{1,2}[-\/]\d{1,2}$/.test(s))) return mdy ? ok(yr(m[3]), +m[1], +m[2]) : ok(yr(m[3]), +m[2], +m[1]);
+  if ((m = /^(\d{1,2})(?:\s+de)?[\s\-\/.]+([a-z]{3})[a-z]*\.?(?:(?:\s+de)?[\s\-\/.,]+(\d{2,4}))?$/.exec(s)) && MONTHS3[m[2]]) return ok(yr(m[3]), MONTHS3[m[2]], +m[1]);
+  if ((m = /^([a-z]{3})[a-z]*\.?\s+(\d{1,2})(?:,?\s+(\d{4}))?$/.exec(s)) && MONTHS3[m[1]]) return ok(yr(m[3]), MONTHS3[m[1]], +m[2]);
   return null;
-  function ok(y, mo, d) { return y > 1990 && y < 2100 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31 ? y + '-' + pad(mo) + '-' + pad(d) : null; }
 }
+// Una columna está en formato mes/día (planillas en inglés) si algún "día" pasa de 12 en la segunda posición.
+const colMdy = (rows, col) => col >= 0 && rows.some(r => { const m = /^\s*(\d{1,2})[-\/.](\d{1,2})[-\/.]\d{2,4}/.exec(typeof r[col] === 'string' ? r[col] : ''); return m && +m[2] > 12 && +m[1] <= 12; });
 const cellNum = v => typeof v === 'number' ? v : /\d/.test(String(v)) && !/[a-zA-Z]{2}/.test(String(v).replace(/ars|usd/gi, '')) ? (toNum(v) == null ? null : toNum(v) * (/^\s*[-−(]/.test(String(v)) ? -1 : 1)) : null;
 function guessCols(rows) {
   const width = Math.max(...rows.slice(0, 30).map(r => r.length)), KEY = {date: /fecha|date|dia|día/, amount: /monto|importe|gasto|total|precio|valor|amount|egreso|debito|débito|pesos/, note: /detalle|descrip|concepto|nota|que|qué|item|comercio|nombre|movimiento/, cat: /categ|rubro|tipo/};
@@ -953,17 +963,17 @@ function guessCols(rows) {
   if (head >= 0) rows[head].forEach((c, i) => { for (const k in KEY) if (cols[k] < 0 && typeof c === 'string' && KEY[k].test(norm(c))) { cols[k] = i; break; } });
   const share = fn => Array.from({length: width}, (_, i) => body.filter(r => r[i] !== '' && r[i] != null && fn(r[i])).length / Math.max(1, body.length));
   const best = (arr, skip) => { let bi = -1, bv = .5; arr.forEach((v, i) => { if (v > bv && !skip.includes(i)) { bv = v; bi = i; } }); return bi; };
-  if (cols.date < 0) cols.date = best(share(v => cellDate(v)), []);
-  if (cols.amount < 0) cols.amount = best(share(v => cellDate(v) == null && cellNum(v) != null), [cols.date]);
+  if (cols.date < 0) cols.date = best(share(v => cellDate(v) || cellDate(v, true)), []);
+  if (cols.amount < 0) cols.amount = best(share(v => cellDate(v) == null && cellDate(v, true) == null && cellNum(v) != null), [cols.date]);
   if (cols.note < 0) cols.note = best(share(v => typeof v === 'string' && cellDate(v) == null && cellNum(v) == null && v.trim().length > 1), [cols.date, cols.amount, cols.cat]);
   return {head, cols, names: Array.from({length: width}, (_, i) => head >= 0 && String(rows[head][i] || '').trim() || 'Columna ' + String.fromCharCode(65 + i % 26))};
 }
 function buildImport(rows, head, cols) {
   const out = []; let skipped = 0;
-  const body = rows.slice(head + 1), nums = body.map(r => cols.amount >= 0 ? cellNum(r[cols.amount]) : null);
+  const body = rows.slice(head + 1), mdy = colMdy(body, cols.date), nums = body.map(r => cols.amount >= 0 ? cellNum(r[cols.amount]) : null);
   const onlyNeg = nums.some(n => n < 0) && nums.some(n => n > 0);    // si hay ingresos y gastos mezclados, los gastos son los negativos
   body.forEach((r, i) => {
-    const d = cols.date >= 0 ? cellDate(r[cols.date]) : null, a = nums[i];
+    const d = cols.date >= 0 ? cellDate(r[cols.date], mdy) : null, a = nums[i];
     if (!d || a == null || !a || (onlyNeg && a > 0)) { skipped++; return; }
     const n = clean(cols.note >= 0 ? r[cols.note] : '', 80), cn = cols.cat >= 0 ? norm(String(r[cols.cat] || '')) : '';
     const c = (cn && CATS.find(x => norm(x.n) === cn || norm(x.n).split(' ')[0] === cn.split(' ')[0]) || {}).id || guessCat(n || cn);
