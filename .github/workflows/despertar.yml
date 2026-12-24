@@ -1,0 +1,15 @@
+# Mantiene despierta la web en el plan gratis de Render: la visita cada 10 minutos
+# entre las 8:00 y la 1:00 de Argentina. De madrugada la deja dormir para no gastar horas gratis.
+name: Mantener despierta la web
+on:
+  schedule:
+    - cron: "*/10 11-23 * * *"
+    - cron: "*/10 0-3 * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  despertar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: curl -fsS --retry 3 --retry-delay 20 --max-time 90 -o /dev/null https://vuelto-5kzu.onrender.com/healthz
