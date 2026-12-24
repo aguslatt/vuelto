@@ -955,32 +955,38 @@ function cellDate(v, mdy) {
 // Una columna está en formato mes/día (planillas en inglés) si algún "día" pasa de 12 en la segunda posición.
 const colMdy = (rows, col) => col >= 0 && rows.some(r => { const m = /^\s*(\d{1,2})[-\/.](\d{1,2})[-\/.]\d{2,4}/.exec(typeof r[col] === 'string' ? r[col] : ''); return m && +m[2] > 12 && +m[1] <= 12; });
 const cellNum = v => typeof v === 'number' ? v : /\d/.test(String(v)) && !/[a-zA-Z]{2}/.test(String(v).replace(/ars|usd/gi, '')) ? (toNum(v) == null ? null : toNum(v) * (/^\s*[-−(]/.test(String(v)) ? -1 : 1)) : null;
+const IN_WORDS = /^(ingresos?|entradas?|cobros?|credito|haber|sueldo)$/, OUT_WORDS = /^(gastos?|egresos?|salidas?|pagos?|debito|debe|compras?)$/;
 function guessCols(rows) {
-  const width = Math.max(...rows.slice(0, 30).map(r => r.length)), KEY = {date: /fecha|date|dia|día/, amount: /monto|importe|gasto|total|precio|valor|amount|egreso|debito|débito|pesos/, note: /detalle|descrip|concepto|nota|que|qué|item|comercio|nombre|movimiento/, cat: /categ|rubro|tipo/};
+  const width = Math.max(...rows.slice(0, 30).map(r => r.length)), KEY = {date: /fecha|date|dia|día/, amount: /monto|importe|cantidad|gasto|total|precio|valor|amount|egreso|debito|pesos/, note: /detalle|descrip|nota|item|comercio|nombre/, cat: /categ|rubro/};
   let head = -1;
   for (let i = 0; i < Math.min(rows.length, 10) && head < 0; i++) { const r = rows[i]; if (r.filter(c => typeof c === 'string' && Object.values(KEY).some(k => k.test(norm(c)))).length >= 2) head = i; }
-  const body = rows.slice(head + 1, head + 41), cols = {date: -1, amount: -1, note: -1, cat: -1};
+  const body = rows.slice(head + 1, head + 41), cols = {date: -1, amount: -1, note: -1, cat: -1, type: -1};
   if (head >= 0) rows[head].forEach((c, i) => { for (const k in KEY) if (cols[k] < 0 && typeof c === 'string' && KEY[k].test(norm(c))) { cols[k] = i; break; } });
   const share = fn => Array.from({length: width}, (_, i) => body.filter(r => r[i] !== '' && r[i] != null && fn(r[i])).length / Math.max(1, body.length));
   const best = (arr, skip) => { let bi = -1, bv = .5; arr.forEach((v, i) => { if (v > bv && !skip.includes(i)) { bv = v; bi = i; } }); return bi; };
+  // Columna que dice si la fila es un gasto o un ingreso (por ejemplo "Concepto: Gasto / Ingreso").
+  cols.type = best(share(v => typeof v === 'string' && (IN_WORDS.test(norm(v).trim()) || OUT_WORDS.test(norm(v).trim()))).map(v => v >= .8 ? v : 0), []);
+  if (cols.note < 0 && head >= 0) cols.note = rows[head].findIndex((c, i) => i !== cols.type && typeof c === 'string' && /concepto|movimiento|que/.test(norm(c)));
+  if (cols.cat === cols.type) cols.cat = -1;
   if (cols.date < 0) cols.date = best(share(v => cellDate(v) || cellDate(v, true)), []);
   if (cols.amount < 0) cols.amount = best(share(v => cellDate(v) == null && cellDate(v, true) == null && cellNum(v) != null), [cols.date]);
-  if (cols.note < 0) cols.note = best(share(v => typeof v === 'string' && cellDate(v) == null && cellNum(v) == null && v.trim().length > 1), [cols.date, cols.amount, cols.cat]);
+  if (cols.note < 0) cols.note = best(share(v => typeof v === 'string' && cellDate(v) == null && cellNum(v) == null && v.trim().length > 1), [cols.date, cols.amount, cols.cat, cols.type]);
   return {head, cols, names: Array.from({length: width}, (_, i) => head >= 0 && String(rows[head][i] || '').trim() || 'Columna ' + String.fromCharCode(65 + i % 26))};
 }
 function buildImport(rows, head, cols) {
-  const out = []; let skipped = 0;
+  const out = []; let skipped = 0, incomes = 0;
   const body = rows.slice(head + 1), mdy = colMdy(body, cols.date), nums = body.map(r => cols.amount >= 0 ? cellNum(r[cols.amount]) : null);
   const onlyNeg = nums.some(n => n < 0) && nums.some(n => n > 0);    // si hay ingresos y gastos mezclados, los gastos son los negativos
   body.forEach((r, i) => {
     const d = cols.date >= 0 ? cellDate(r[cols.date], mdy) : null, a = nums[i];
+    if (cols.type >= 0 && IN_WORDS.test(norm(String(r[cols.type] || '')).trim())) { incomes++; return; }
     if (!d || a == null || !a || (onlyNeg && a > 0)) { skipped++; return; }
     const n = clean(cols.note >= 0 ? r[cols.note] : '', 80), cn = cols.cat >= 0 ? norm(String(r[cols.cat] || '')) : '';
     const c = (cn && CATS.find(x => norm(x.n) === cn || norm(x.n).split(' ')[0] === cn.split(' ')[0]) || {}).id || guessCat(n || cn);
     const amt = Math.round(Math.abs(a) * 100) / 100; let h = 0; for (const ch of d + '|' + amt + '|' + n + '|' + i) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
     out.push({id: 'x' + h.toString(36), n, a: amt, c, d, t: Date.parse(d + 'T12:00') + i});
   });
-  return {items: out, skipped};
+  return {items: out, skipped, incomes};
 }
 
 // ---------- Dibujo ----------
@@ -1564,7 +1570,7 @@ function start(saved) {
   const drawImp = () => {
     const {rows, g} = imp, res = buildImport(rows, g.head, g.cols); imp.res = res;
     const its = res.items, ds = its.map(x => x.d).sort(), tot = its.reduce((s, x) => s + x.a, 0);
-    $('impSum').innerHTML = its.length ? '<b>Encontré ' + its.length + (its.length === 1 ? ' gasto' : ' gastos') + '</b> por ' + esc(money(Math.round(tot))) + ', del ' + esc(ds[0].split('-').reverse().join('/')) + ' al ' + esc(ds[ds.length - 1].split('-').reverse().join('/')) + '.' + (res.skipped ? ' Dejé afuera ' + res.skipped + (res.skipped === 1 ? ' fila' : ' filas') + ' sin fecha o sin monto.' : '') : 'No encontré gastos con estas columnas. Revisá cuál es la fecha y cuál el monto.';
+    $('impSum').innerHTML = its.length ? '<b>Encontré ' + its.length + (its.length === 1 ? ' gasto' : ' gastos') + '</b> por ' + esc(money(Math.round(tot))) + ', del ' + esc(ds[0].split('-').reverse().join('/')) + ' al ' + esc(ds[ds.length - 1].split('-').reverse().join('/')) + '.' + (res.incomes ? ' No cargué ' + res.incomes + (res.incomes === 1 ? ' fila que es un ingreso.' : ' filas que son ingresos.') : '') + (res.skipped ? ' Dejé afuera ' + res.skipped + (res.skipped === 1 ? ' fila' : ' filas') + ' sin fecha o sin monto.' : '') : 'No encontré gastos con estas columnas. Revisá cuál es la fecha y cuál el monto.';
     $('impPrev').innerHTML = its.slice(0, 5).map(x => rowHtml(x, false).replace('<button class="row', '<div class="row').replace('</button>', '</div>').replace('</small>', ' · ' + esc(x.d.split('-').reverse().join('/')) + '</small>')).join('');
     $('impOk').disabled = !its.length;
   };
