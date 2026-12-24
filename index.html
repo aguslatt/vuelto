@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mis gastos del mes</title>
 <meta name="claude:search" content="App en español para controlar gastos personales, con forma de app de celular en rojo y blanco. Se anota un gasto en una línea, se cargan el ingreso mensual, la meta de ahorro y los ahorros, y muestra cuánto queda para gastar, los movimientos, un calendario de calor y el avance del ahorro. Tiene metas de ahorro con nombre (un viaje, una mudanza) que muestran cuánto hay y cuánto falta. Las metas pueden estar en pesos, dólares, euros o reales, pueden tener fecha y dicen cuántos meses faltan y cuánto guardar por mes. Se pueden cargar gastos en otras monedas con la cotización del día e importar gastos pasados desde un Excel. Un asistente llamado Juanfer avisa en qué se gasta de más y responde preguntas con IA. Trae herramientas: gastos fijos, topes por categoría, calculadora de compras, división de cuentas y la regla 50/30/20. También sirve como presupuesto mensual, billetera o expense tracker.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -198,8 +198,10 @@ dialog h3{margin:0 0 14px;font:700 22px var(--font-display)}
 .btn{border:1px solid var(--line);background:transparent;border-radius:14px;padding:10px 16px;font-weight:600}
 .btn.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .btn.del{color:var(--over);margin-right:auto}
-.toast{position:fixed;left:50%;bottom:96px;transform:translate(-50%,160px);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:14px;font-size:14.5px;display:flex;gap:14px;align-items:center;transition:transform .25s;max-width:calc(100vw - 32px);z-index:6}
-.toast.show{transform:translate(-50%,0)}
+.toast{position:fixed;left:50%;bottom:96px;transform:translate(-50%,160px);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:14px;font-size:14.5px;display:flex;gap:14px;align-items:center;transition:transform .25s,opacity .2s,visibility 0s .25s;max-width:calc(100vw - 32px);z-index:6;opacity:0;visibility:hidden;pointer-events:none}
+.toast.show{transform:translate(-50%,0);opacity:1;visibility:visible;pointer-events:auto;transition:transform .25s,opacity .2s}
+html{touch-action:manipulation}
+@media (pointer:coarse){input,select,textarea{font-size:16px!important}}
 .toast button{background:none;border:0;color:inherit;font-weight:700;text-decoration:underline;padding:0}
 /* Tarjeta negra, semanas, herramientas */
 :root{--night:#17090B}
@@ -1425,8 +1427,12 @@ function toast(msg, act, fn) {
   $('tmsg').textContent = msg;
   const b = $('tact'); b.hidden = !act; b.textContent = act || ''; b.onclick = () => { fn && fn(); $('toast').classList.remove('show'); };
   $('toast').classList.add('show'); clearTimeout(toastT);
-  toastT = setTimeout(() => $('toast').classList.remove('show'), act ? 6000 : 3800);
+  toastT = setTimeout(() => $('toast').classList.remove('show'), act ? 4500 : 3000);
+  toastAt = Date.now();
 }
+let toastAt = 0;
+// El aviso se va solo, y también al tocar cualquier parte de la pantalla (el toque sigue funcionando).
+document.addEventListener('pointerdown', e => { if (Date.now() - toastAt > 400 && !e.target.closest('#tact')) $('toast').classList.remove('show'); }, true);
 
 // ---------- Arranque ----------
 function start(saved) {
