@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mis gastos del mes</title>
-<meta name="claude:search" content="App en español para controlar gastos personales, con forma de app de celular en rojo y blanco. Se anota un gasto en una línea, se cargan el ingreso mensual, la meta de ahorro y los ahorros, y muestra cuánto queda para gastar, los movimientos, un calendario de calor y el avance del ahorro. Tiene metas de ahorro con nombre (un viaje, una mudanza) que muestran cuánto hay y cuánto falta. Las metas pueden tener fecha y dicen cuántos meses faltan y cuánto guardar por mes. Se pueden cargar gastos en otras monedas con la cotización del día e importar gastos pasados desde un Excel. Un asistente llamado Juanfer avisa en qué se gasta de más y responde preguntas con IA. Trae herramientas: gastos fijos, topes por categoría, calculadora de compras, división de cuentas y la regla 50/30/20. También sirve como presupuesto mensual, billetera o expense tracker.">
+<meta name="claude:search" content="App en español para controlar gastos personales, con forma de app de celular en rojo y blanco. Se anota un gasto en una línea, se cargan el ingreso mensual, la meta de ahorro y los ahorros, y muestra cuánto queda para gastar, los movimientos, un calendario de calor y el avance del ahorro. Tiene metas de ahorro con nombre (un viaje, una mudanza) que muestran cuánto hay y cuánto falta. Las metas pueden estar en pesos, dólares, euros o reales, pueden tener fecha y dicen cuántos meses faltan y cuánto guardar por mes. Se pueden cargar gastos en otras monedas con la cotización del día e importar gastos pasados desde un Excel. Un asistente llamado Juanfer avisa en qué se gasta de más y responde preguntas con IA. Trae herramientas: gastos fijos, topes por categoría, calculadora de compras, división de cuentas y la regla 50/30/20. También sirve como presupuesto mensual, billetera o expense tracker.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -282,12 +282,27 @@ dialog h3{margin:0 0 14px;font:700 22px var(--font-display)}
 .goalhome p{margin:0;font:500 16px/1.35 var(--font-display)}
 .ring{flex:none;width:68px;height:68px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--accent) calc(var(--p) * 1%),var(--line) 0)}
 .ring b{width:52px;height:52px;border-radius:50%;background:var(--card);display:grid;place-items:center;font:800 15px var(--font-display)}
+.savesum .sumk{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+.sumbig{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:4px 0 8px}
+.sumbig b{font:800 34px/1.1 var(--font-display);letter-spacing:-.03em}
+.sumbig i{font-style:normal;color:var(--muted);font-size:22px}
+.sumnote{margin:4px 0 0;font-size:14.5px;color:var(--muted)}
+.sumnote b{color:var(--ink)}
+.sumlead{margin:0 0 12px;font:500 17px/1.35 var(--font-display)}
+.linkbtn{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--accent);text-decoration:underline}
+.steps{margin:0;padding:0;list-style:none;counter-reset:st;display:flex;flex-direction:column;gap:10px}
+.steps li{counter-increment:st;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;align-items:start;background:var(--paper);border-radius:18px;padding:14px}
+.steps li::before{content:counter(st);grid-row:span 2;width:30px;height:30px;border-radius:50%;background:var(--accent);color:var(--accent-ink,#fff);display:grid;place-items:center;font:800 15px var(--font-display)}
+.steps li.ok::before{content:"✓";background:var(--ok)}
+.steps b{font-weight:600;font-size:15px}
+.steps .btn{justify-self:start;grid-column:2}
 .gwhen{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-radius:99px;padding:4px 12px;font-size:13.5px;font-weight:700}
 .gcheer{color:var(--muted)}
 #ccur{font:inherit;font-size:14px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:7px 10px;max-width:100%}
 .fxlist{list-style:none;margin:12px 0 0;padding:0}
 .fxlist li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
 .fxlist b{font-family:var(--font-display)}
+#impText{width:100%;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:12px;color:var(--ink);font:inherit;font-size:15px;resize:vertical}
 .filebtn{display:inline-block;cursor:pointer}
 #impPrev div.row{cursor:default}
 .chipadd{border:1px dashed var(--accent);color:var(--accent);background:transparent;border-radius:99px;padding:6px 12px;font-size:14px;font-weight:600}
@@ -381,13 +396,14 @@ dialog h3{margin:0 0 14px;font:700 22px var(--font-display)}
   </main>
 
   <main data-view="ahorro" hidden>
-    <div class="title"><small>Ingresos y</small><h1>Ahorro</h1></div>
-    <section class="card">
-      <h2>Para qué ahorrás <button class="pill goalNew">+ Nueva meta</button></h2>
+    <div class="title"><small>Lo que vas guardando</small><h1>Ahorro</h1></div>
+    <section class="card savesum" id="saveSum"></section>
+    <section class="card" id="goalCard">
+      <h2>Tus metas <button class="pill goalNew">+ Nueva meta</button></h2>
       <ul class="goals" id="goalList"></ul>
     </section>
     <section class="card">
-      <h2>Tu plata este mes <button class="pill plataBtn">Editar</button></h2>
+      <h2>Cómo viene este mes <button class="pill plataBtn">Editar</button></h2>
       <div id="plataBody"></div>
     </section>
     <section class="card">
@@ -451,9 +467,12 @@ dialog h3{margin:0 0 14px;font:700 22px var(--font-display)}
     </section>
 
     <section class="card">
-      <h2>Traer gastos desde un Excel</h2>
-      <p class="hint" style="margin:0 0 12px">Si ya venías anotando en una planilla, subila y se cargan todos tus gastos pasados. Sirve un Excel (.xlsx) o un .csv con una columna de fecha y una de monto.</p>
-      <label class="btn pri filebtn">Elegir archivo<input id="impFile" type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
+      <h2>Traer gastos de tu planilla</h2>
+      <p class="hint" style="margin:0 0 12px">Si ya venías anotando en Excel o Google Sheets, traé todos tus gastos pasados. Hace falta una columna de fecha y una de monto.</p>
+      <textarea id="impText" rows="3" placeholder="Pegá acá las filas copiadas de tu planilla" aria-label="Enlace de Google Sheets o filas copiadas"></textarea>
+      <div class="acts" style="justify-content:flex-start;margin:10px 0 14px"><button class="btn pri" type="button" id="impGo">Traer gastos</button></div>
+      <p class="hint" style="margin:0 0 10px">O subí el archivo (.xlsx o .csv):</p>
+      <label class="btn filebtn">Elegir archivo<input id="impFile" type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
     </section>
 
     <section class="card">
@@ -556,8 +575,11 @@ dialog h3{margin:0 0 14px;font:700 22px var(--font-display)}
       <label class="f">Cuánto necesitás<input id="g-target" type="text" inputmode="decimal" placeholder="1.200.000"></label>
       <label class="f">Cuánto ya tenés<input id="g-saved" type="text" inputmode="decimal" placeholder="0"></label>
     </div>
-    <label class="f">Para cuándo la querés (opcional)<input id="g-when" type="month"></label>
-    <p class="hint" style="margin:0 0 12px">Con la fecha te voy contando cuántos meses faltan y cuánto guardar por mes.</p>
+    <div class="f2">
+      <label class="f">En qué moneda<select id="g-cur"></select></label>
+      <label class="f">Para cuándo (opcional)<input id="g-when" type="month"></label>
+    </div>
+    <p class="hint" id="g-curhint" style="margin:0 0 12px"></p>
     <div class="acts">
       <button class="btn" type="button" id="g-cancel">Cancelar</button>
       <button class="btn pri" type="submit" id="g-ok">Crear meta</button>
@@ -568,7 +590,7 @@ dialog h3{margin:0 0 14px;font:700 22px var(--font-display)}
 <dialog id="moveDlg">
   <form id="moveForm" method="dialog" autocomplete="off">
     <h3 id="m-title">Sumar plata</h3>
-    <label class="f">Cuánto<input id="m-amount" type="text" inputmode="decimal" placeholder="50.000"></label>
+    <label class="f"><span id="m-lbl">Cuánto</span><input id="m-amount" type="text" inputmode="decimal" placeholder="50.000"></label>
     <div class="acts">
       <button class="btn" type="button" id="m-cancel">Cancelar</button>
       <button class="btn" type="button" id="m-take">Sacar</button>
@@ -596,17 +618,14 @@ dialog h3{margin:0 0 14px;font:700 22px var(--font-display)}
 
 <dialog id="budDlg">
   <form id="budForm" method="dialog">
-    <h3>Mis ingresos y ahorro</h3>
+    <h3>Cuánto ganás y cuánto guardás</h3>
     <div class="f2">
       <label class="f">Cuánto ganás por mes<input id="b-income" type="text" inputmode="decimal" placeholder="1.150.000"></label>
       <label class="f">Moneda<select id="b-sym"><option>$</option><option>US$</option><option>€</option><option>S/</option><option>Bs</option><option>₲</option><option>Q</option></select></label>
     </div>
     <label class="f">Cuánto querés ahorrar por mes<input id="b-save" type="text" inputmode="decimal" placeholder="250.000"></label>
     <p class="hint">Lo que podés gastar sale solo: ingreso menos lo que querés ahorrar.</p>
-    <div class="f2">
-      <label class="f">Cuánto tenés ahorrado hoy<input id="b-saved" type="text" inputmode="decimal" placeholder="0"></label>
-      <label class="f">A cuánto querés llegar<input id="b-goal" type="text" inputmode="decimal" placeholder="Opcional"></label>
-    </div>
+    <p class="hint">Lo que ya tenés guardado se carga en cada meta, en la pantalla Ahorro.</p>
     <div class="acts">
       <button class="btn" type="button" id="b-cancel">Cancelar</button>
       <button class="btn pri" type="submit">Guardar</button>
@@ -741,7 +760,7 @@ function demoItems() {
   return DEMO = out;
 }
 const itemsOf = m => showDemo() ? demoItems().filter(x => ymOf(x.d) === m) : Object.values(months[m] || {});
-const plan = () => showDemo() ? {income: 1150000, saveGoal: 250000, saved: 1800000, goalTotal: 5000000}
+const plan = () => showDemo() ? {income: 1150000, saveGoal: 250000, saved: null, goalTotal: null}
   : {income: settings.income ?? null, saveGoal: settings.saveGoal ?? null, saved: settings.saved ?? null, goalTotal: settings.goalTotal ?? null};
 const budgetNow = () => { const p = plan(); return p.income != null ? Math.max(0, p.income - (p.saveGoal || 0)) : settings.budget ?? null; };
 let VM = null, ai = {text: '', sig: '', busy: false, ctl: null, fn: null};
@@ -1141,7 +1160,7 @@ function extraAI() {
   const caps = capsNow(), fx = fixedState(), m = n => money(Math.round(n));
   const cl = Object.keys(caps).filter(k => CAT[k]).map(k => '- ' + CAT[k].n + ': tope ' + m(caps[k]) + ', gastado ' + m(VM.byCat[k] || 0)).join('\n');
   const pend = fx.filter(f => !f.paid);
-  return (goalsNow().length ? '\n\nMetas de ahorro: ' + goalsNow().map(g => g.n + ' (tiene ' + m(g.saved) + ' de ' + m(g.target) + (g.by ? ', la quiere para ' + ymLong(g.by) : '') + ')').join('; ') : '') + (cl ? '\n\nTopes por categoría que se puso:\n' + cl : '') + (fx.length ? '\n\nGastos fijos del mes sin pagar todavía: ' + (pend.length ? pend.map(f => f.n + ' ' + m(f.a)).join(', ') : 'ninguno') : '');
+  return (goalsNow().length ? '\n\nMetas de ahorro: ' + goalsNow().map(g => g.n + ' (tiene ' + gm(g.cur, g.saved) + ' de ' + gm(g.cur, g.target) + (g.by ? ', la quiere para ' + ymLong(g.by) : '') + ')').join('; ') : '') + (cl ? '\n\nTopes por categoría que se puso:\n' + cl : '') + (fx.length ? '\n\nGastos fijos del mes sin pagar todavía: ' + (pend.length ? pend.map(f => f.n + ' ' + m(f.a)).join(', ') : 'ninguno') : '');
 }
 function renderHome() {
   const {isCur, budget, total, rest, days, dayN, all} = VM;
@@ -1219,44 +1238,70 @@ function renderTools() {
 }
 const GEMOJIS = ['✈️', '🏠', '📦', '🚗', '💻', '📱', '🎓', '💍', '🎸', '🏖️', '🛋️', '🎁', '🐶', '🏍️', '🛟', '⭐'];
 const cleanYm = v => /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? v : null;
-const goalsNow = () => showDemo() ? [{id: 'g1', n: 'Viaje a Brasil', e: '✈️', target: 1200000, saved: 780000, by: shiftYm(ymOf(today()), 5)}, {id: 'g2', n: 'Mudanza', e: '📦', target: 2000000, saved: 450000, by: null}]
-  : (Array.isArray(settings.goals) ? settings.goals : []).slice(0, 12).map(g => ({id: clean(g && g.id, 20).replace(/[^a-z0-9]/gi, ''), n: clean(g && g.n, 30), e: clean(g && g.e, 8) || '⭐', target: +(g && g.target) || 0, saved: Math.max(0, +(g && g.saved) || 0), by: cleanYm(g && g.by)})).filter(g => g.id && g.n && g.target > 0);
+const GCUR = {usd: 'Dólares', eur: 'Euros', brl: 'Reales'};
+const cleanCur = v => GCUR[v] ? v : '';
+// Para pasar a pesos lo ahorrado en dólares se usa el dólar MEP (o el oficial si no está).
+const goalRate = cur => cur === 'usd' ? rateOf('usdmep') || rateOf('usd') : cur ? rateOf(cur) : null;
+const gm = (cur, n) => cur ? curSym(cur) + ' ' + n.toLocaleString('es-AR', {maximumFractionDigits: 2}) : money(n);
+const goalsNow = () => {
+  if (showDemo()) return [{id: 'g1', n: 'Viaje a Brasil', e: '✈️', target: 1500, saved: 900, by: shiftYm(ymOf(today()), 5), cur: 'usd'}, {id: 'g2', n: 'Mudanza', e: '📦', target: 2000000, saved: 450000, by: null, cur: ''}];
+  const gs = (Array.isArray(settings.goals) ? settings.goals : []).slice(0, 12).map(g => ({id: clean(g && g.id, 20).replace(/[^a-z0-9]/gi, ''), n: clean(g && g.n, 30), e: clean(g && g.e, 8) || '⭐', target: +(g && g.target) || 0, saved: Math.max(0, +(g && g.saved) || 0), by: cleanYm(g && g.by), cur: cleanCur(g && g.cur)})).filter(g => g.id && g.n && g.target > 0);
+  // Los ahorros generales que se cargaban antes pasan a verse como una meta más.
+  if ((settings.saved > 0 || settings.goalTotal > 0) && !gs.some(g => g.id === 'general')) gs.unshift({id: 'general', n: 'Mis ahorros', e: '💰', target: +settings.goalTotal > 0 ? +settings.goalTotal : +settings.saved, saved: Math.max(0, +settings.saved || 0), by: null, cur: ''});
+  return gs;
+};
 const ymDiff = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5) - +a.slice(5));
 const ymLong = y => monthName(y) + ' de ' + y.slice(0, 4);
 const nMeses = n => n + (n === 1 ? ' mes' : ' meses');
 function goalInfo(g) {
   const pct = Math.min(100, Math.floor(g.saved / g.target * 100)), miss = Math.max(0, g.target - g.saved), G = VM.P.saveGoal;
-  const cheer = pct >= 100 ? '¡Meta cumplida! Ya la tenés.' : pct >= 90 ? 'Estás a nada, no aflojes ahora.' : pct >= 75 ? 'Último tramo, ya se ve la llegada.' : pct >= 50 ? 'Ya pasaste la mitad, vas muy bien.' : pct >= 25 ? 'Vas tomando ritmo, seguí así.' : g.saved > 0 ? 'Arrancaste, que es lo más difícil.' : 'Todo empieza con el primer peso. Sumá algo hoy.';
+  const rate = goalRate(g.cur), ars = n => g.cur ? (rate ? n * rate.v : null) : n, M = n => gm(g.cur, n);
+  const approx = n => g.cur && rate ? ' (hoy son unos ' + money(Math.round(n * rate.v), '$') + ')' : '';
+  const cheer = pct >= 100 ? '¡Meta cumplida! Ya la tenés.' : pct >= 90 ? 'Estás a nada, no aflojes ahora.' : pct >= 75 ? 'Último tramo, ya se ve la llegada.' : pct >= 50 ? 'Ya pasaste la mitad, vas muy bien.' : pct >= 25 ? 'Vas tomando ritmo, seguí así.' : g.saved > 0 ? 'Arrancaste, que es lo más difícil.' : 'Todo empieza con el primer paso. Sumá algo hoy.';
   let when = '', plan = '', short = cheer, left = null, per = null;
   if (miss > 0 && g.by) {
     left = ymDiff(ymOf(today()), g.by);
     if (left > 0) {
-      per = Math.ceil(miss / left);
+      per = Math.ceil(miss / left * (g.cur ? 100 : 1)) / (g.cur ? 100 : 1);
+      const perArs = ars(per);
       when = '⏳ ' + (left === 1 ? 'Falta 1 mes' : 'Faltan ' + left + ' meses') + ' · ' + ymLong(g.by);
-      plan = 'Para llegar tenés que guardar ' + money(per) + ' por mes.' + (G > 0 ? (per > G ? ' Es más que los ' + money(G) + ' que ahorrás por mes: subí el ahorro o corré la fecha.' : ' Con los ' + money(G) + ' que ahorrás por mes te alcanza.') : '');
-      short = (left === 1 ? 'Falta 1 mes' : 'Faltan ' + left + ' meses') + ': guardá ' + money(per) + ' por mes.';
-    } else if (left === 0) { when = '⏳ Es este mes · ' + ymLong(g.by); plan = 'Te quedan ' + money(miss) + ' por juntar antes de fin de mes.'; short = 'Es este mes: te faltan ' + money(miss) + '.'; }
+      plan = 'Para llegar tenés que guardar ' + M(per) + ' por mes' + approx(per) + '.' + (G > 0 && perArs != null ? (perArs > G ? ' Es más que los ' + money(G) + ' que ahorrás por mes: subí el ahorro o corré la fecha.' : ' Con los ' + money(G) + ' que ahorrás por mes te alcanza.') : '');
+      short = (left === 1 ? 'Falta 1 mes' : 'Faltan ' + left + ' meses') + ': guardá ' + M(per) + ' por mes.';
+    } else if (left === 0) { when = '⏳ Es este mes · ' + ymLong(g.by); plan = 'Te quedan ' + M(miss) + ' por juntar antes de fin de mes.'; short = 'Es este mes: te faltan ' + M(miss) + '.'; }
     else { when = '⌛ La fecha era ' + ymLong(g.by); plan = 'Ya pasó. Tocá Editar para ponerle una fecha nueva.'; short = 'La fecha ya pasó: ponele una nueva.'; }
-  } else if (miss > 0 && G > 0) {
-    const n = Math.ceil(miss / G), end = shiftYm(ymOf(today()), n);
-    plan = 'Poniendo ' + money(G) + ' por mes llegás en ' + nMeses(n) + ', en ' + ymLong(end) + '. Ponele una fecha con Editar y te digo cuánto guardar por mes.';
+  } else if (miss > 0 && G > 0 && ars(miss) != null) {
+    const n = Math.ceil(ars(miss) / G), end = shiftYm(ymOf(today()), n);
+    plan = 'Poniendo ' + money(G) + ' por mes llegás en ' + nMeses(n) + ', en ' + ymLong(end) + '. Si le ponés una fecha con Editar, te digo cuánto guardar por mes.';
   } else if (miss > 0) plan = 'Ponele una fecha con Editar y te digo cuánto guardar por mes.';
-  return {pct, miss, cheer, when, plan, short, left, per};
+  return {pct, miss, cheer, when, plan, short, left, per, rate, M, approx};
 }
 function renderGoals() {
-  const gs = goalsNow();
-  $('goalList').innerHTML = gs.map(g => { const {pct, miss, cheer, when, plan} = goalInfo(g);
-    return '<li class="goal' + (miss ? '' : ' done') + '"><div class="gtop"><span class="gemo">' + g.e + '</span><div class="what"><b>' + g.n + '</b><small>Tenés ' + esc(money(g.saved)) + ' de ' + esc(money(g.target)) + '</small></div><span class="gpct">' + pct + '%</span></div><div class="mbar"><i style="width:' + pct + '%"></i></div>' + (when ? '<span class="gwhen">' + esc(when) + '</span>' : '') + '<p>' + (miss ? '<b>Te faltan ' + esc(money(miss)) + '.</b> ' : '') + esc(plan || cheer) + (plan ? ' <span class="gcheer">' + esc(cheer) + '</span>' : '') + '</p><div class="acts"><button class="btn del goalDel" data-id="' + g.id + '">Borrar</button><button class="btn goalEdit" data-id="' + g.id + '">Editar</button><button class="btn pri goalAdd" data-id="' + g.id + '">+ Sumar plata</button></div></li>';
-  }).join('') || '<li class="empty">¿Para qué estás ahorrando? Un viaje, una mudanza, algo que te quieras comprar. Creá una meta con su fecha y te voy contando cuántos meses faltan y cuánto guardar por mes.</li>';
+  const gs = goalsNow(), P = VM.P;
+  // Resumen: cuánto hay ahorrado, por moneda.
+  const by = {}; for (const g of gs) by[g.cur] = (by[g.cur] || 0) + g.saved;
+  const curs = Object.keys(by).filter(c => by[c] > 0).sort(), allArs = curs.every(c => !c || goalRate(c));
+  const totalArs = curs.reduce((s, c) => s + (c ? (goalRate(c) ? by[c] * goalRate(c).v : 0) : by[c]), 0);
+  let h = '';
+  if (!gs.length) h = '<p class="sumlead">Acá ves cuánto tenés guardado y cuánto te falta para lo que querés.</p><ol class="steps"><li' + (P.income != null ? ' class="ok"' : '') + '><b>Decime cuánto ganás y cuánto querés guardar por mes.</b><button class="btn ' + (P.income != null ? '' : 'pri ') + 'plataBtn">' + (P.income != null ? 'Cambiar' : 'Cargar') + '</button></li><li><b>Creá tu primera meta: para qué ahorrás, cuánto necesitás y para cuándo.</b><button class="btn ' + (P.income != null ? 'pri ' : '') + 'goalNew">Crear meta</button></li></ol>';
+  else {
+    h = '<small class="sumk">Tenés ahorrado</small><div class="sumbig">' + (curs.length ? curs.map(c => '<b>' + esc(gm(c, by[c])) + '</b>').join('<i>+</i>') : '<b>' + esc(money(0)) + '</b>') + '</div>';
+    if (curs.some(c => c) && allArs && fxRates) h += '<p class="sumnote">En pesos de hoy son unos ' + esc(money(Math.round(totalArs), '$')) + (by.usd > 0 ? ', con el ' + esc(goalRate('usd').n.replace(/^D/, 'd')) + ' a ' + esc(money(goalRate('usd').v, '$')) : '') + '.</p>';
+    h += '<p class="sumnote">' + (P.saveGoal > 0 ? 'Te propusiste guardar <b>' + esc(money(P.saveGoal)) + '</b> por mes. ' : 'Todavía no dijiste cuánto querés guardar por mes. ') + '<button class="linkbtn plataBtn">' + (P.saveGoal > 0 ? 'Cambiar' : 'Cargarlo') + '</button></p>';
+  }
+  $('saveSum').innerHTML = h;
+  $('goalCard').hidden = !gs.length;
+  $('goalList').innerHTML = gs.map(g => { const {pct, miss, cheer, when, plan, M} = goalInfo(g);
+    return '<li class="goal' + (miss ? '' : ' done') + '"><div class="gtop"><span class="gemo">' + g.e + '</span><div class="what"><b>' + g.n + '</b><small>Tenés ' + esc(M(g.saved)) + ' de ' + esc(M(g.target)) + '</small></div><span class="gpct">' + pct + '%</span></div><div class="mbar"><i style="width:' + pct + '%"></i></div>' + (when ? '<span class="gwhen">' + esc(when) + '</span>' : '') + '<p>' + (miss ? '<b>Te faltan ' + esc(M(miss)) + '.</b> ' : '') + esc(plan || cheer) + (plan ? ' <span class="gcheer">' + esc(cheer) + '</span>' : '') + '</p><div class="acts"><button class="btn del goalDel" data-id="' + g.id + '">Borrar</button><button class="btn goalEdit" data-id="' + g.id + '">Editar</button><button class="btn pri goalAdd" data-id="' + g.id + '">+ Sumar plata</button></div></li>';
+  }).join('');
   const open = gs.filter(g => g.saved < g.target).sort((a, b) => (a.by || '9') < (b.by || '9') ? -1 : (a.by || '9') > (b.by || '9') ? 1 : b.saved / b.target - a.saved / a.target)[0] || gs[0], el = $('goalHome');
   if (!open) { el.innerHTML = '<span class="ring" style="--p:0"><b>⭐</b></span><span class="txt"><span class="tag">Tu meta</span><p>¿Para qué estás ahorrando? Poné tu primera meta.</p></span>'; return; }
-  const {pct, miss, short} = goalInfo(open);
-  el.innerHTML = '<span class="ring" style="--p:' + pct + '"><b>' + pct + '%</b></span><span class="txt"><span class="tag">' + open.e + ' ' + open.n + '</span><p>' + (miss ? 'Tenés ' + esc(money(open.saved)) + ' y te faltan ' + esc(money(miss)) + '. ' : '') + esc(short) + '</p></span>';
+  const {pct, miss, short, M} = goalInfo(open);
+  el.innerHTML = '<span class="ring" style="--p:' + pct + '"><b>' + pct + '%</b></span><span class="txt"><span class="tag">' + open.e + ' ' + open.n + '</span><p>' + (miss ? 'Tenés ' + esc(M(open.saved)) + ' y te faltan ' + esc(M(miss)) + '. ' : '') + esc(short) + '</p></span>';
 }
 function renderPlata() {
   const {P, isCur, total, projSave, rest} = VM, el = $('plataBody');
   if (P.income == null) {
-    el.innerHTML = '<div class="cta"><span>Decime cuánto ganás, cuánto querés ahorrar por mes y cuánto tenés ahorrado. Con eso calculo cuánto podés gastar y si vas a llegar a tu meta.</span><button class="btn pri plataBtn">Cargar mis ingresos y ahorro</button></div>';
+    el.innerHTML = '<div class="cta"><span>Decime cuánto ganás y cuánto querés ahorrar por mes. Con eso calculo cuánto podés gastar y si este mes vas a llegar.</span><button class="btn pri plataBtn">Cargar mis ingresos y ahorro</button></div>';
     return;
   }
   const r = Math.round(projSave / 100) * 100;
@@ -1265,18 +1310,6 @@ function renderPlata() {
     const pct = Math.max(0, Math.min(100, Math.round(r / P.saveGoal * 100))), short = P.saveGoal - r;
     h += '<div class="meter"><div class="mhead"><span>Meta del mes: ahorrar ' + esc(money(P.saveGoal)) + '</span><span>' + pct + '%</span></div><div class="mbar"><i class="' + (short > 0 ? 'bad' : '') + '" style="width:' + pct + '%"></i></div><p>'
       + (short <= 0 ? (isCur ? 'Vas camino a cumplirla.' : 'La cumpliste.') : isCur ? 'Te faltan ' + esc(money(short)) + ' para llegar. Tendrías que gastar ' + esc(money(Math.ceil(short / rest / 100) * 100)) + ' menos por día de acá a fin de mes.' : 'Te faltaron ' + esc(money(short)) + '.') + '</p></div>';
-  }
-  if (P.saved != null || P.goalTotal > 0) {
-    const sv = P.saved || 0;
-    if (P.goalTotal > 0) {
-      const pct = Math.min(100, Math.round(sv / P.goalTotal * 100)), miss = P.goalTotal - sv;
-      let msg = 'Ya llegaste a tu meta.';
-      if (miss > 0) {
-        msg = 'Te faltan ' + esc(money(miss)) + '.';
-        if (P.saveGoal > 0) { const n = Math.ceil(miss / P.saveGoal), when = shiftYm(ymOf(today()), n); msg += ' Ahorrando ' + esc(money(P.saveGoal)) + ' por mes llegás en ' + n + (n === 1 ? ' mes' : ' meses') + ', en ' + monthName(when) + ' de ' + when.slice(0, 4) + '.'; }
-      }
-      h += '<div class="meter"><div class="mhead"><span>Ahorros: ' + esc(money(sv)) + ' de ' + esc(money(P.goalTotal)) + '</span><span>' + pct + '%</span></div><div class="mbar"><i style="width:' + pct + '%"></i></div><p>' + msg + '</p></div>';
-    } else h += '<div class="meter"><p>Tenés ahorrado <b>' + esc(money(sv)) + '</b>. Poné a cuánto querés llegar y te digo cuándo llegás.</p></div>';
   }
   el.innerHTML = h;
 }
@@ -1327,7 +1360,7 @@ function aiPrompt(question) {
     + 'Mes: ' + monthName(ym) + ' ' + ym.slice(0, 4) + (isCur ? ' (en curso, día ' + dayN + ' de ' + days + ')' : ' (mes cerrado)') + '\n'
     + 'Ingreso mensual: ' + m(P.income) + '\nQuiere ahorrar por mes: ' + m(P.saveGoal) + '\nDisponible para gastar en el mes: ' + m(budget) + '\nGastado hasta ahora: ' + m(total) + '\n'
     + (budget != null ? 'Le queda para gastar: ' + m(budget - total) + '\n' : '') + (isCur ? 'Gasto proyectado a fin de mes: ' + m(projSpend) + '\n' : '')
-    + 'Ahorros acumulados: ' + m(P.saved) + '\nMeta total de ahorro: ' + m(P.goalTotal) + '\n\nGasto por categoría:\n' + (cats || '- sin gastos') + '\n\nGastos más grandes del mes:\n' + (tops || '- sin gastos') + extraAI()
+    + '\nGasto por categoría:\n' + (cats || '- sin gastos') + '\n\nGastos más grandes del mes:\n' + (tops || '- sin gastos') + extraAI()
     + (question ? '\n\nLa persona pregunta: ' + question.slice(0, 200) : '');
 }
 async function askAI(question) {
@@ -1443,7 +1476,7 @@ function start(saved) {
   const fld = fmtNum;
   document.addEventListener('click', e => {
     if (!e.target.closest('.plataBtn')) return;
-    $('b-income').value = fld(settings.income); $('b-save').value = fld(settings.saveGoal); $('b-saved').value = fld(settings.saved); $('b-goal').value = fld(settings.goalTotal); $('b-sym').value = settings.sym;
+    $('b-income').value = fld(settings.income); $('b-save').value = fld(settings.saveGoal); $('b-sym').value = settings.sym;
     $('budDlg').showModal();
   });
   $('b-cancel').onclick = () => $('budDlg').close();
@@ -1452,8 +1485,7 @@ function start(saved) {
     const num = id => { const n = toNum($(id).value); return n > 0 ? n : null; };
     const income = num('b-income'), saveGoal = num('b-save');
     if (income != null && saveGoal != null && saveGoal > income) { $('b-save').focus(); toast('Lo que querés ahorrar no puede ser más de lo que ganás.'); return; }
-    const sv = toNum($('b-saved').value);
-    change({k: 'set', patch: {income, saveGoal, saved: sv != null && sv >= 0 ? sv : null, goalTotal: num('b-goal'), sym: $('b-sym').value, ...(income != null ? {budget: null} : {})}});
+    change({k: 'set', patch: {income, saveGoal, sym: $('b-sym').value, ...(income != null ? {budget: null} : {})}});
     $('budDlg').close(); renderComposer();
   });
 
@@ -1467,12 +1499,15 @@ function start(saved) {
   const drawG = () => $('g-emojis').innerHTML = GEMOJIS.map(e => '<button type="button" data-g="' + e + '" aria-pressed="' + (e === pickG) + '">' + e + '</button>').join('');
   drawG();
   $('g-emojis').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b) { pickG = b.dataset.g; drawG(); } });
-  const saveGoals = gs => change({k: 'set', patch: {goals: gs.map(({id, n, e, target, saved, by}) => ({id, n, e, target, saved, by: by || null}))}});
+  $('g-cur').innerHTML = '<option value="">Pesos ($)</option>' + Object.keys(GCUR).map(c => '<option value="' + c + '">' + GCUR[c] + ' (' + curSym(c) + ')</option>').join('');
+  const saveGoals = gs => change({k: 'set', patch: {goals: gs.map(({id, n, e, target, saved, by, cur}) => ({id, n, e, target, saved, by: by || null, cur: cur || ''})), saved: null, goalTotal: null}});
+  const curHint = () => { const c = $('g-cur').value, r = goalRate(c), t = toNum($('g-target').value); $('g-curhint').textContent = c ? 'Los montos de esta meta van en ' + GCUR[c].toLowerCase() + '.' + (r && t > 0 ? ' ' + gm(c, t) + ' hoy son unos ' + money(Math.round(t * r.v), '$') + '.' : '') : 'Con la fecha te voy contando cuántos meses faltan y cuánto guardar por mes.'; };
+  $('g-cur').addEventListener('change', curHint); $('g-target').addEventListener('input', curHint);
   const openGoal = g => {
     editG = g ? g.id : null; if (g) { pickG = g.e; drawG(); }
     $('g-title').textContent = g ? 'Editar meta' : 'Nueva meta de ahorro'; $('g-ok').textContent = g ? 'Guardar' : 'Crear meta';
-    $('g-name').value = g ? g.n : ''; $('g-target').value = g ? fmtNum(g.target) : ''; $('g-saved').value = g ? fmtNum(g.saved) : ''; $('g-when').value = g && g.by || ''; $('g-when').min = ymOf(today());
-    $('goalDlg').showModal(); $('g-name').focus();
+    $('g-name').value = g ? g.n : ''; $('g-target').value = g ? fmtNum(g.target) : ''; $('g-saved').value = g ? fmtNum(g.saved) : ''; $('g-when').value = g && g.by || ''; $('g-when').min = ymOf(today()); $('g-cur').value = g ? g.cur : '';
+    curHint(); $('goalDlg').showModal(); $('g-name').focus();
   };
   document.addEventListener('click', e => {
     if (e.target.closest('.goalNew')) { openGoal(null); return; }
@@ -1481,35 +1516,41 @@ function start(saved) {
     const gs = goalsNow(), g = gs.find(x => x.id === (add || del || ed).dataset.id); if (!g) return;
     if (ed) { openGoal(g); return; }
     if (del) { saveGoals(gs.filter(x => x.id !== g.id)); toast('Borré la meta ' + g.n + '.', 'Deshacer', () => saveGoals([...goalsNow(), g])); return; }
-    moving = g.id; $('m-title').textContent = g.e + ' ' + g.n; $('m-amount').value = ''; $('moveDlg').showModal(); $('m-amount').focus();
+    moving = g.id; $('m-title').textContent = g.e + ' ' + g.n; $('m-lbl').textContent = 'Cuánto' + (g.cur ? ' (en ' + GCUR[g.cur].toLowerCase() + ')' : ''); $('m-amount').value = ''; $('moveDlg').showModal(); $('m-amount').focus();
   });
   $('g-cancel').onclick = () => $('goalDlg').close();
   $('m-cancel').onclick = () => $('moveDlg').close();
   $('goalForm').addEventListener('submit', e => {
     e.preventDefault();
-    const n = clean($('g-name').value, 30), target = toNum($('g-target').value), saved = Math.max(0, toNum($('g-saved').value) || 0), by = cleanYm($('g-when').value), mine = showDemo() ? [] : goalsNow();
+    const n = clean($('g-name').value, 30), target = toNum($('g-target').value), saved = Math.max(0, toNum($('g-saved').value) || 0), by = cleanYm($('g-when').value), cur = cleanCur($('g-cur').value), mine = showDemo() ? [] : goalsNow();
     if (!n) { toast('Contame para qué es la meta.'); $('g-name').focus(); return; }
     if (!(target > 0)) { toast('Poné cuánto necesitás juntar.'); $('g-target').focus(); return; }
     const old = mine.find(x => x.id === editG);
     if (!old && mine.length >= 12) { toast('Llegaste al máximo de 12 metas. Borrá alguna para sumar otra.'); return; }
-    const g = {id: old ? old.id : 'g' + Date.now().toString(36), n, e: pickG, target, saved, by};
+    const g = {id: old ? old.id : 'g' + Date.now().toString(36), n, e: pickG, target, saved, by, cur};
     saveGoals(old ? mine.map(x => x.id === old.id ? g : x) : [...mine, g]);
     $('goalDlg').close();
     const left = by ? ymDiff(ymOf(today()), by) : 0, miss = Math.max(0, target - saved);
-    toast(old ? 'Meta actualizada.' : left > 0 && miss > 0 ? 'Meta creada. Faltan ' + nMeses(left) + ': guardá ' + money(Math.ceil(miss / left)) + ' por mes.' : 'Meta creada: ' + n + '. ¡A juntar!');
+    toast(old ? 'Meta actualizada.' : left > 0 && miss > 0 ? 'Meta creada. Faltan ' + nMeses(left) + ': guardá ' + gm(cur, Math.ceil(miss / left * (cur ? 100 : 1)) / (cur ? 100 : 1)) + ' por mes.' : 'Meta creada: ' + n + '. ¡A juntar!');
   });
   const move = sign => {
     const a = toNum($('m-amount').value), gs = goalsNow(), g = gs.find(x => x.id === moving);
     if (!g || !(a > 0)) { toast('Escribí un monto mayor que cero.'); $('m-amount').focus(); return; }
     const before = g.saved; g.saved = Math.max(0, g.saved + sign * a);
     saveGoals(gs); $('moveDlg').close();
-    toast(sign < 0 ? 'Sacaste ' + money(before - g.saved) + ' de ' + g.n + '.' : g.saved >= g.target && before < g.target ? '🎉 ¡Llegaste! Meta cumplida: ' + g.n + '.' : 'Sumaste ' + money(a) + '. Te faltan ' + money(Math.max(0, g.target - g.saved)) + ' para ' + g.n + '.');
+    toast(sign < 0 ? 'Sacaste ' + gm(g.cur, before - g.saved) + ' de ' + g.n + '.' : g.saved >= g.target && before < g.target ? '🎉 ¡Llegaste! Meta cumplida: ' + g.n + '.' : 'Sumaste ' + gm(g.cur, a) + '. Te faltan ' + gm(g.cur, Math.max(0, g.target - g.saved)) + ' para ' + g.n + '.');
   };
   $('moveForm').addEventListener('submit', e => { e.preventDefault(); move(1); });
   $('m-take').onclick = () => move(-1);
 
   // Importar Excel / CSV
   let imp = null;
+  const openImp = rows => {
+    if (rows.length < 2) { toast('No encontré filas con datos.'); return false; }
+    imp = {rows, g: guessCols(rows)};
+    for (const k of ['date', 'amount', 'note', 'cat']) { const s = $('imp-' + k); s.innerHTML = '<option value="-1">' + (k === 'note' || k === 'cat' ? 'No tiene' : 'Elegí la columna') + '</option>' + imp.g.names.map((n, i) => '<option value="' + i + '">' + esc(n) + '</option>').join(''); s.value = imp.g.cols[k]; }
+    drawImp(); $('impDlg').showModal(); return true;
+  };
   const drawImp = () => {
     const {rows, g} = imp, res = buildImport(rows, g.head, g.cols); imp.res = res;
     const its = res.items, ds = its.map(x => x.d).sort(), tot = its.reduce((s, x) => s + x.a, 0);
@@ -1522,13 +1563,22 @@ function start(saved) {
     try {
       if (/\.xls$/i.test(f.name)) { toast('Ese es el formato viejo de Excel. Guardalo como .xlsx o .csv y probá de nuevo.'); return; }
       if (f.size > 8e6) { toast('El archivo es muy grande. Probá con uno de menos de 8 MB.'); return; }
-      const rows = /\.csv$|\.txt$/i.test(f.name) ? readCsv(await f.text()) : await readXlsx(await f.arrayBuffer());
-      if (rows.length < 2) { toast('No encontré filas con datos en ese archivo.'); return; }
-      imp = {rows, g: guessCols(rows)};
-      for (const k of ['date', 'amount', 'note', 'cat']) { const s = $('imp-' + k); s.innerHTML = '<option value="-1">' + (k === 'note' || k === 'cat' ? 'No tiene' : 'Elegí la columna') + '</option>' + imp.g.names.map((n, i) => '<option value="' + i + '">' + esc(n) + '</option>').join(''); s.value = imp.g.cols[k]; }
-      drawImp(); $('impDlg').showModal();
+      openImp(/\.csv$|\.txt$/i.test(f.name) ? readCsv(await f.text()) : await readXlsx(await f.arrayBuffer()));
     } catch (err) { toast('No pude leer ese archivo. Tiene que ser un Excel (.xlsx) o un .csv.'); }
   });
+  // Desde un enlace de Google Sheets (solo en la web) o pegando las filas copiadas de cualquier planilla.
+  let sheetFn = null;
+  if (window.claude && claude.use) claude.use('sheet').then(fn => { if (fn) { sheetFn = fn; $('impText').placeholder = 'Pegá acá el enlace de tu Google Sheets, o las filas copiadas de tu planilla'; } }).catch(() => {});
+  $('impGo').onclick = async () => {
+    const t = $('impText').value.trim(); if (!t) { toast('Pegá el enlace o las filas de tu planilla.'); $('impText').focus(); return; }
+    const isLink = /^https?:\/\/\S+$/.test(t);
+    if (isLink && !/docs\.google\.com\/spreadsheets\//.test(t)) { toast('Por enlace solo puedo leer Google Sheets. Para otra planilla, copiá las filas y pegalas acá.'); return; }
+    if (isLink && !sheetFn) { toast('Desde acá no puedo abrir enlaces. Copiá las filas de la planilla y pegalas.'); return; }
+    $('impGo').disabled = true;
+    try { if (openImp(readCsv(isLink ? (await sheetFn(t)).csv : t))) $('impText').value = ''; }
+    catch (err) { toast(err && err.code === 'private' ? 'No pude abrirla. En Google Sheets tocá Compartir y elegí “Cualquier persona con el enlace”.' : 'No pude leer esa planilla. Probá copiando las filas y pegándolas acá.'); }
+    $('impGo').disabled = false;
+  };
   $('impDlg').addEventListener('change', e => { const k = e.target.id.slice(4); if (imp && k in imp.g.cols) { imp.g.cols[k] = +e.target.value; drawImp(); } });
   $('impCancel').onclick = () => $('impDlg').close();
   $('impForm').addEventListener('submit', e => {

@@ -257,6 +257,21 @@ app.post('/api/ai', auth(async (req, res) => {
     throw e;
   }
 }));
+// Planilla de Google Sheets por enlace: el servidor arma la dirección de descarga solo con el
+// identificador de la hoja, así no se puede usar para pedir otras páginas.
+app.post('/api/sheet', auth(async (req, res) => {
+  if (limited('sheet:' + req.user.id, 20, 3600e3)) return res.status(429).json({ code: 'rate_limited', error: 'Demasiados intentos. Probá más tarde.' });
+  const url = String(req.body.url || ''), m = /docs\.google\.com\/spreadsheets\/d\/([A-Za-z0-9_-]{20,80})/.exec(url), gid = /[#?&]gid=(\d{1,12})/.exec(url);
+  if (!m || /\/d\/e\//.test(url)) return res.status(400).json({ code: 'invalid_argument', error: 'Ese enlace no es de una planilla de Google Sheets.' });
+  let r;
+  try { r = await fetch('https://docs.google.com/spreadsheets/d/' + m[1] + '/export?format=csv' + (gid ? '&gid=' + gid[1] : ''), { signal: AbortSignal.timeout(15000) }); }
+  catch (e) { return res.status(502).json({ code: 'unavailable', error: 'No pude abrir la planilla.' }); }
+  if (!r.ok || !/text\/csv/.test(r.headers.get('content-type') || '')) return res.status(403).json({ code: 'private', error: 'La planilla no está compartida con el enlace.' });
+  const csv = await r.text();
+  if (csv.length > 5e6) return res.status(413).json({ code: 'too_large', error: 'La planilla es muy grande.' });
+  res.json({ csv });
+}));
+
 // Cotizaciones: se piden a DolarApi.com y se guardan unas horas para no consultar en cada visita.
 const RATES_TTL = 3 * 3600e3;
 let ratesCache = null, ratesAt = 0, ratesBusy = null;
